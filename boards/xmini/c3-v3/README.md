@@ -1,0 +1,21 @@
+# Xmini C3 V3
+
+板包对应 `xiaotai-xmini-c3-v3` 产品。这里保留板上有的零件、布线和内存配置；AI、通话、界面和联网功能由产品组合选定。
+
+| 外设 | 布线和要点 |
+| --- | --- |
+| I2C0 | GPIO0（SDA）/ GPIO1（SCL），400 kHz，开芯片内部上拉；编解码器和屏共用 |
+| SSD1306 | `0x3C`；128×64 单色屏，没有触摸，横向和纵向都镜像，每次整屏刷新 |
+| ES8311 | `0x18`；I2S0：GPIO8（MCLK）、7（BCLK）、5（WS）、6（DIN）、4（DOUT）；8 kHz，收发都是双槽；一个麦克风，增益默认 24 dB、最大 36 dB、每档 6 dB |
+| 功放 | GPIO10，高电平开 |
+| 按键 | BOOT 键，GPIO9，上拉低有效，30 ms 消抖；松开满 80 ms 才算松开，按住时触点短暂断开不会算成两次 |
+
+配置面向 16 MiB Flash、没有 PSRAM 的板，日志走芯片原生 USB（USB-Serial-JTAG）。分区表包含 `nvs`、`phy_init` 和从 `0x10000` 到 Flash 末尾的应用分区 `factory`，没有 OTA 分区。
+
+只支持 ESP-IDF 6.0 线，用 ESP-IDF 6.0.2 编译。在 Linux 或 WSL 的仓库根目录运行板级主机检查：
+
+```sh
+python3 -B tests/sdk/run.py --board xmini/c3-v3 --skip-dependency-tests -j 2
+```
+
+该检查运行正式板类及共享零件代码，核对描述符、上电顺序和出错回收，外设由主机夹具模拟。
