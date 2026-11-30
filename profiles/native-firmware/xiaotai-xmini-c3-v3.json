@@ -1,0 +1,13 @@
+{
+  "board": "xmini/c3-v3",
+  "target": "esp32c3",
+  "idf_line": "6.0",
+  "idf_version": "6.0.2",
+  "tirtc_package": "6.0/xmini-mini",
+  "sdkconfig": {
+    "CONFIG_LWIP_MAX_SOCKETS": "16"
+  },
+  "vendor_hashes": {
+    "espressif/esp_codec_dev": "abcc5d607b6dd6a965bcc596debe489a6e18bbafc16e66818bbae8458712b0f9"
+  }
+}
