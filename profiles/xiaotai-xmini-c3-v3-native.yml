@@ -1,0 +1,13 @@
+dependencies:
+  espressif/cjson:
+    version: "==1.7.19~2"
+    require: private
+  espressif/esp_audio_codec:
+    version: "==2.6.2"
+    require: private
+  espressif/esp_codec_dev:
+    version: "==1.6.2"
+  espressif/mqtt:
+    version: "==1.1.0"
+    require: private
+  idf: "==6.0.2"
