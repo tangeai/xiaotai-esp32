@@ -1,0 +1,28 @@
+{
+  "schema": 3,
+  "target": "esp32c3",
+  "identity": {
+    "model": "xmini-c3",
+    "revision": "V3",
+    "profile_model": "Xmini-C3-V3",
+    "profile_chip": "ESP32-C3",
+    "release": {"slug": "xmini-esp32c3", "model": "Xmini-esp32c3 · ESP32-C3", "file": "xmini-esp32c3"}
+  },
+  "memory": {"external_ram": false},
+  "parts": {
+    "audio_input": [{"encoding": "pcm16", "rate_hz": 8000, "roles": ["mic"]}],
+    "audio_output": [{"encoding": "pcm16", "rate_hz": 8000, "channels": 1}],
+    "display": [{"pixel": "mono1_vlsb", "width": 128, "height": 64, "touch": false}],
+    "input": [{"kind": "button", "role": "main"}],
+    "network": [{"kind": "wifi", "provisioning": ["portal", "serial"]}]
+  },
+  "components": [
+    "xiaotai_part_bus",
+    "xiaotai_part_audio",
+    "xiaotai_part_display",
+    "xiaotai_part_panel_ssd1306",
+    "xiaotai_part_button"
+  ],
+  "partitions": "partitions.csv",
+  "idf": ["6.0"]
+}
