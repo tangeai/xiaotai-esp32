@@ -63,6 +63,7 @@ public:
         camera.alternate_sensor_id = 0x009b;  // GC0308
         camera.max_width = 320;
         camera.max_height = 240;
+        camera.rotation = 3;  // the picture stands upright after a quarter turn anticlockwise
         camera.power = camera_power;
         camera.power_settle_ms = 10;
         return xiaotai_camera_dvp_create(&camera, &camera_);

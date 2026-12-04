@@ -132,9 +132,12 @@ static void codec_array(const xiaotai_json_doc_t *doc, int object, const char *k
     if (expected) CHECK(xiaotai_json_equals(doc, xiaotai_json_at(doc, array, 0), expected));
 }
 
-static void geometry(const xiaotai_json_doc_t *doc, int scene, const char *aspect)
+/* Both boards' cameras give a picture that stands upright after a quarter
+ * turn anticlockwise; a scene that sends it asks the receiver for that turn
+ * (270 degrees clockwise). A scene that sends nothing asks for none. */
+static void geometry(const xiaotai_json_doc_t *doc, int scene, const char *aspect, bool sends)
 {
-    integer(doc, scene, "camera_rotation", 0);
+    integer(doc, scene, "camera_rotation", sends ? 270 : 0);
     boolean(doc, scene, "hor_mirror", false);
     boolean(doc, scene, "vert_mirror", false);
     string(doc, scene, "aspect_ratio", aspect);
@@ -191,7 +194,7 @@ static void check_document(const xiaotai_http_host_request_t *request)
     if (expect_video) {
         integer(&doc, stream, "up_video_streamid", 11);
         integer(&doc, stream, "down_video_streamid", 15);
-        geometry(&doc, stream, "4:3");
+        geometry(&doc, stream, "4:3", true);
     } else {
         CHECK(xiaotai_json_get(&doc, stream, "up_video_streamid") < 0);
         CHECK(xiaotai_json_get(&doc, stream, "down_video_streamid") < 0);
@@ -203,7 +206,8 @@ static void check_document(const xiaotai_http_host_request_t *request)
     codec_array(&doc, call, "up_video_mt", PRODUCT_TEST_PROFILE_EXPECT_CALL ? "mjpeg" : NULL);
     codec_array(&doc, call, "down_video_mt", NULL);
     boolean(&doc, call, "no_video", !PRODUCT_TEST_PROFILE_EXPECT_CALL);
-    geometry(&doc, call, PRODUCT_TEST_PROFILE_EXPECT_CALL ? "15:11" : "4:3");     /* the picture it sends: 240 x 176 */
+    geometry(&doc, call, PRODUCT_TEST_PROFILE_EXPECT_CALL ? "15:11" : "4:3",     /* the picture it sends: 240 x 176 */
+             PRODUCT_TEST_PROFILE_EXPECT_CALL);
 
     integer(&doc, voip, "screen_width", 320);
     integer(&doc, voip, "screen_height", 240);
@@ -215,7 +219,7 @@ static void check_document(const xiaotai_http_host_request_t *request)
     string(&doc, voip, "down_video_mt", "none");
     string(&doc, voip, "video_res_mode", "auto");
     boolean(&doc, voip, "no_video", !PRODUCT_TEST_PROFILE_EXPECT_CALL);
-    geometry(&doc, voip, PRODUCT_TEST_PROFILE_EXPECT_CALL ? "15:11" : "4:3");
+    geometry(&doc, voip, PRODUCT_TEST_PROFILE_EXPECT_CALL ? "15:11" : "4:3", PRODUCT_TEST_PROFILE_EXPECT_CALL);
     atomic_store(&posted_bytes, request->body_size);
     CHECK(atomic_fetch_add(&posts, 1U) == 0U);
 }

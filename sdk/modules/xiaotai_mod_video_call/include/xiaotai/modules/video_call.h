@@ -79,8 +79,10 @@ typedef struct {
      * Both 0: 640 x 480. Ignored for a peer that sends H.264. */
     uint16_t picture_width, picture_height;
     /* Reported as camera_rotation: the turn, in degrees (0, 90, 180, 270),
-     * the receiver adds to this device's pictures. Never taken from the
-     * camera descriptor: the engine already sends upright pictures. Default 0. */
+     * the receiver adds to this device's pictures. Not taken from the camera
+     * descriptor: a scene whose uplink keeps the sensor's orientation (the
+     * JPEG and compact H.264 profiles) names the camera's mounting turn here
+     * (mounting rotation 3 -> 270); one whose uplink is upright needs 0. Default 0. */
     uint16_t camera_rotation;
     /* Reported as aspect_ratio, written as it stands: a JSON string such as
      * "\"3:4\"" or a JSON number such as "1.7066666667". Static storage.
