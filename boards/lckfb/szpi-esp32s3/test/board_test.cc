@@ -407,7 +407,7 @@ int main(int argc, char** argv)
     CHECK(display->desc.pixel == XIAOTAI_PIXEL_RGB565 && display->desc.render == XIAOTAI_RENDER_PARTIAL && !display->desc.rotation);
     CHECK(display->desc.transfer_pixels == 38400 && display->desc.flags ==
           (XIAOTAI_DISPLAY_SWAP_BYTES | XIAOTAI_DISPLAY_EVEN_AREAS | XIAOTAI_DISPLAY_DIMMABLE));
-    CHECK(camera->desc.formats == XIAOTAI_CAMERA_YUV422 && !camera->prepare && !camera->desc.rotation);
+    CHECK(camera->desc.formats == XIAOTAI_CAMERA_YUV422 && !camera->prepare && camera->desc.rotation == 3);
     CHECK(camera->desc.min_width == 160 && camera->desc.min_height == 120);
     CHECK(network->desc.kind == XIAOTAI_NETWORK_WIFI && !network->prepare && !network->coprocessor_info);
     CHECK(network->desc.provisioning == (XIAOTAI_PROVISION_PORTAL | XIAOTAI_PROVISION_SERIAL));

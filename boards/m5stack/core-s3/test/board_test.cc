@@ -235,7 +235,7 @@ void check_camera()
 {
     const auto* cam = xiaotai_hal_camera(0);
     assert(cam->desc.formats == XIAOTAI_CAMERA_YUV422 && cam->desc.max_width == 240 && cam->desc.max_height == 176);
-    assert(cam->desc.min_width == 160 && cam->desc.min_height == 120 && !cam->prepare);
+    assert(cam->desc.min_width == 160 && cam->desc.min_height == 120 && !cam->prepare && cam->desc.rotation == 3);
     delays.clear();
     xiaotai_bus_host_i2c_log_clear();
     assert(cam->set_power(cam->self, true) == XIAOTAI_OK);

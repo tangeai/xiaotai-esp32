@@ -64,6 +64,18 @@
     "video": {
       "restore_initial_quality_on_resolution_reopen": true
     },
+    "video_call": {
+      "scenes": [
+        {
+          "scene": "voip",
+          "camera_rotation": 270
+        },
+        {
+          "scene": "call",
+          "camera_rotation": 270
+        }
+      ]
+    },
     "platform": {
       "discovery_url": "http://ep-open.tangeopen.com/services",
       "board_model": "@board.identity.profile_model",
