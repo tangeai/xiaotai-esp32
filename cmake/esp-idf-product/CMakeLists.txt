@@ -18,7 +18,7 @@ foreach(property IN ITEMS XIAOTAI_SELECTED XIAOTAI_SELECTED_COMPONENTS XIAOTAI_G
                           XIAOTAI_TIRTC_PACKAGE XIAOTAI_PORT_V3_PRODUCT DEPENDENCIES_LOCK)
     idf_build_set_property(${property} "${${property}}")
 endforeach()
-set(PROJECT_VER "0.5.4-rc.1")
+set(PROJECT_VER "0.5.4-dev")
 string(REPLACE "-" "_" project_name "${XIAOTAI_PRODUCT_NAME}")
 project("${project_name}")
 

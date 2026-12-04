@@ -1,0 +1,54 @@
+name: 新开发板适配登记 / New Board Request
+description: 登记还不支持的开发板型号或新的 PCB 版本，附上硬件资料，方便评估或自己适配
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        想自己适配，可以先看[新板接入](https://github.com/tangeai/xiaotai-esp32/blob/main/docs/新板接入.md)。不确定的项填 `unknown`，不要照同芯片的其他板子猜。
+
+  - type: input
+    id: model
+    attributes:
+      label: 完整型号和 PCB 版本 / Model & PCB Revision
+      placeholder: 例如：XX 开发板 ESP32-S3，PCB V1.1
+    validations:
+      required: true
+
+  - type: input
+    id: soc
+    attributes:
+      label: 芯片、Flash 和 PSRAM / SoC, Flash & PSRAM
+      placeholder: 例如：ESP32-S3-WROOM-1-N16R8（16 MB Flash，8 MB PSRAM）
+    validations:
+      required: true
+
+  - type: textarea
+    id: peripherals
+    attributes:
+      label: 屏幕、音频、摄像头和按键 / Peripherals
+      description: 屏幕型号和分辨率、触摸芯片、麦克风和功放（或编解码芯片）、摄像头型号、按键
+      placeholder: |
+        - 屏幕：
+        - 触摸：
+        - 音频：
+        - 摄像头：
+        - 按键：
+    validations:
+      required: true
+
+  - type: textarea
+    id: docs_links
+    attributes:
+      label: 官方资料和原理图 / Official Docs & Schematics
+      description: 官方 Wiki、原理图、引脚表的链接；有正反面实物照片可以直接贴在下面
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: willingness
+    attributes:
+      label: 能帮上什么 / How you can help
+      options:
+        - label: 我手上有这块板，可以帮忙测试固件、提供串口日志
+        - label: 我愿意按 CONTRIBUTING.md 自己适配，提 PR

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 使用求助和晒图 / Usage Help & Showcase (Discussions)
+    url: https://github.com/tangeai/xiaotai-esp32/discussions
+    about: 烧录、配网求助，设备晒图，适配新板的讨论，请先发在 Discussions。
+  - name: 固件下载和开发板文档 / Firmware & Board Guides
+    url: https://github.com/tangeai/xiaotai-esp32/blob/main/docs/开发板/README.md
+    about: 核对开发板型号，下载对应固件，查看各板的烧录和排查步骤。
