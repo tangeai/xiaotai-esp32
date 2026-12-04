@@ -1,0 +1,74 @@
+name: 问题反馈 / Bug Report
+description: 反馈固件缺陷、烧录失败、配网或音视频异常（使用上的问题请先发在 Discussions）
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请先看对应开发板文档和[常见问题](https://github.com/tangeai/xiaotai-esp32/blob/main/docs/常见问题.md)。贴日志前先遮住验证码、Wi-Fi 密码和设备密钥。
+
+  - type: dropdown
+    id: board
+    attributes:
+      label: 开发板 / Board
+      description: 选你手上的开发板，和实物型号核对
+      options:
+        - 立创实战派 ESP32-S3（lckfb/szpi-esp32s3）
+        - M5Stack CoreS3-Lite（m5stack/core-s3）
+        - 微雪 ESP32-P4 3.5 寸（waveshare/esp32-p4-wifi6-touch-lcd-3.5）
+        - WT99P461-S1（wt99p461-s1）
+        - GUITION JC1060F570C（guition/jc1060f570c）
+        - Xmini C3（xmini/c3-v3）
+        - 其他 / Other（在下面说明）
+    validations:
+      required: true
+
+  - type: input
+    id: firmware_version
+    attributes:
+      label: 固件版本 / Firmware Version
+      description: 发布版本号，或串口启动日志里的版本；再写烧录方式（网页烧录、本地 BIN、源码编译）
+      placeholder: 例如：v0.5.3，网页烧录
+    validations:
+      required: true
+
+  - type: dropdown
+    id: direction
+    attributes:
+      label: 音视频方向 / Direction
+      description: 声音、画面、通话出问题时一定要写方向
+      options:
+        - 不涉及音视频（烧录、启动、配网、绑定、界面）
+        - 设备 → 对方（对方听不到或看不到）
+        - 对方 → 设备（设备没声音或没画面）
+        - 两个方向都有问题（断线、回声、互相听不到）
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 操作步骤 / Steps to Reproduce
+      placeholder: |
+        1. 网页烧录 v0.5.3
+        2. 配网、绑定
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: 看到的现象和期望的结果 / Actual vs Expected
+      description: 屏幕提示、播报内容、对方看到或听到了什么
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 串口日志 / Serial Logs
+      description: 115200 波特率下从开机到出问题的日志；能接串口时，附上 `status` 指令的输出
+      render: text
+    validations:
+      required: false

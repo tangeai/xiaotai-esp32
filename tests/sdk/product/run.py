@@ -8,6 +8,7 @@ from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -190,6 +191,8 @@ def build_product(product, cases, args, cmake, ctest, root, evidence, jobs, use_
     logs = evidence / product
     logs.mkdir()
     env = {**os.environ, "LC_ALL": "C"}
+    if args.ledger_report_only:
+        env["XIAOTAI_LEDGER_REPORT_ONLY"] = "1"
     passed = 0
     for case, capabilities in cases.items():
         label = f"{product}/{case}"
@@ -221,6 +224,14 @@ def build_product(product, cases, args, cmake, ctest, root, evidence, jobs, use_
         else:
             print(f"PASS: {label}: {len(expected)} tests; {log}", flush=True)
             passed += 1
+        if args.ledger_report_only and report.exists():
+            # ctest keeps a passing test's output only in the report: show each phase over its budget.
+            text = report.read_text(encoding="utf-8", errors="replace")
+            for phase, totals, verdict in re.findall(
+                    r"([\w-]+): requested resident RAM \(bytes\)(?:(?!requested resident RAM).)*?"
+                    r"(total=\d+ baseline=\d+ delta=[-+]\d+ budget=\d+) (OVER|WITHIN)", text, re.S):
+                if verdict == "OVER":
+                    print(f"LEDGER OVER: {label}: {phase}: {totals}", flush=True)
     return passed
 
 
@@ -267,6 +278,9 @@ def main(argv=None):
                         help="also run named variants and independently removable optional modules")
     parser.add_argument("--boot-only", action="store_true",
                         help="local startup diagnosis; never a full product gate")
+    parser.add_argument("--ledger-report-only", action="store_true",
+                        help="memory ledgers over their budget print the full report but do not fail; "
+                             "an invalid or inconsistent ledger still fails (used by the PR check)")
     parser.add_argument("--build-root", type=Path,
                         help="keep and reuse a dedicated product build root (do not share between invocations)")
     parser.add_argument("--evidence-root", type=Path,

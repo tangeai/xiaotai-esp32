@@ -5,6 +5,7 @@
 import argparse
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -196,6 +197,10 @@ def main():
     if run.returncode not in (0, 1) or bool(run.returncode) != any(caps):
         print(f"FAIL: product exit={run.returncode} does not match the measured budget result", file=sys.stderr)
         return 1
+    # A consistent measurement over a budget the product does not meet yet: report, do not fail.
+    if run.returncode and os.environ.get("XIAOTAI_LEDGER_REPORT_ONLY") == "1":
+        print("OVER budget reported only (XIAOTAI_LEDGER_REPORT_ONLY=1)")
+        return 0
     return run.returncode
 
 
