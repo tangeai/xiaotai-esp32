@@ -1,0 +1,382 @@
+{
+  "schema": 1,
+  "name": "xiaotai-xmini-c3-v3",
+  "board": "xmini/c3-v3",
+  "applications": [
+    "doorbell",
+    "companion"
+  ],
+  "home": "companion",
+  "local_on_storage_boot_failure": true,
+  "needs_all": ["pcm_in"],
+  "needs_any": ["key", "touch"],
+  "modules": [
+    "theme_mono128",
+    "contacts",
+    "ai_talk",
+    "call",
+    "wechat",
+    "room",
+    "stream",
+    "recognition_config",
+    "environment"
+  ],
+  "priorities": {
+    "call": 1,
+    "ai": 1,
+    "room": 1,
+    "stream": 1
+  },
+  "tirtc": {
+    "6.0": "xmini-mini"
+  },
+  "parameters": {
+    "framework": {
+      "reserve_owner_terminal": true
+    },
+    "platform": {
+      "discovery_url": "http://ep-open.tangeopen.com/services",
+      "board_model": "@board.identity.profile_model",
+      "chip_model": "@board.identity.profile_chip",
+      "retry_ms": "XIAOTAI_PLATFORM_NO_RETRY",
+      "clock_release_after_sync": true,
+      "heartbeat_when_ready_only": true,
+      "unbind_command_only": true,
+      "unbind_puback_wait_ms": 3000,
+      "drop_malformed_commands": true,
+      "requests_need_signaling": true,
+      "token_needs_expiry": true,
+      "tolerate_signal_loss": true,
+      "defer_background_while_active": true,
+      "keepalive_s": 30,
+      "reconnect_ms": 5000,
+      "signaling_buffer_bytes": 1024,
+      "signaling_outbox_bytes": 4096,
+      "signaling_stack_bytes": 3072,
+      "subscribe_per_topic": true,
+      "token_refresh": true,
+      "profile_attempts": 1,
+      "profile_requires_ready": true,
+      "auth_failure": "XIAOTAI_PLATFORM_AUTH_FAILURE_PAUSE",
+      "worker_priority": 4,
+      "response_bytes": 8192,
+      "signal_slots": 4,
+      "reserve_unbind_signal_slot": true
+    },
+    "transport": {
+      "links": 1,
+      "audio_unsubscribe_revokes_permit": true,
+      "down_while_unbound": true,
+      "option_strings_without_nul": true,
+      "endpoint_default_unset": true,
+      "overflow_fault": true,
+      "audio_backlog_limit_bytes": 860,
+      "worker_stack_bytes": 8192,
+      "worker_priority": 4,
+      "command_pool_bytes": 16384,
+      "connect_cache": "XIAOTAI_TRANSPORT_OFF",
+      "start_failure": "XIAOTAI_TRANSPORT_RECOVER_FAULT",
+      "unsolicited_stop": "XIAOTAI_TRANSPORT_RECOVER_AT_ONCE",
+      "release_timeout_ms": 15000,
+      "distinguish_reported_peer_close": true,
+      "early_events_dropped": true,
+      "audio_failures_end": 1,
+      "format_error_ends_link": true,
+      "alert_ends_links": true
+    },
+    "binding": {
+      "voice": "XIAOTAI_BINDING_VOICE_LOCAL",
+      "confirm_ms": 5000,
+      "ignore_unusable_grants": true,
+      "guest_subscribe_timeout_s": 20,
+      "guest_token_needs_expiry": true,
+      "resume_unbound_window_on_reconnect": true
+    },
+    "contacts": {
+      "reject_invalid_known_rows": true
+    },
+    "wechat": {
+      "require_reject_server_token": true,
+      "answer_payload_requires_object": true,
+      "trust_http_unbound": true,
+      "ring_timeout_ms": 30000,
+      "request_timeout_ms": 40000,
+      "connect_timeout_ms": 30000,
+      "require_app_id": true,
+      "uplink_policy": "XIAOTAI_LINK_PEER_STREAM_IGNORE",
+      "custom_uplink_stream": true,
+      "uplink_stream": 0,
+      "custom_downlink_stream": true,
+      "downlink_stream": 0,
+      "require_fresh_contacts": true,
+      "refresh_denied_after_dismiss": true,
+      "end_on_platform_offline": true,
+      "ignore_room_type": true,
+      "latency": {
+        "start_ms": 20,
+        "base_ms": 20,
+        "min_ms": 20,
+        "max_ms": 160
+      }
+    },
+    "identity": {
+      "layout": "XIAOTAI_IDENTITY_LAYOUT_RECORD",
+      "space": "xmini",
+      "fingerprint": "XIAOTAI_FINGERPRINT_LOWER_COLON",
+      "client_prefix": "c3"
+    },
+    "net": {
+      "layout": "XIAOTAI_NET_STORE_PLAIN",
+      "space": "xmini",
+      "provisioning": "XIAOTAI_NET_PROVISIONING_EXCLUSIVE",
+      "dns_fallback": "XIAOTAI_NET_DNS_FALLBACK_NEVER",
+      "retry": {
+        "fast_retries": 3,
+        "first_ms": 2000,
+        "max_ms": 60000,
+        "max_credentials_ms": 300000,
+        "jitter_percent": 25,
+        "grow_from_previous_base": true,
+        "join_immediately_on_radio_start": true
+      }
+    },
+    "preferences": {
+      "report_invalid_packed_load": true,
+      "bindings": [
+        {
+          "storage": "XIAOTAI_PREFERENCE_FIELD",
+          "record": {
+            "space": "xmini_ui",
+            "key": "audio",
+            "size": 4,
+            "version_offset": 0,
+            "version_min": 1,
+            "version_max": 2,
+            "version_write": 2,
+            "elide_unchanged": true,
+            "debounce_as_record": true
+          },
+          "setting": "volume",
+          "offset": 1,
+          "raw_min": 0,
+          "raw_max": 100
+        },
+        {
+          "storage": "XIAOTAI_PREFERENCE_FIELD",
+          "record": {
+            "space": "xmini_ui",
+            "key": "audio",
+            "size": 4,
+            "version_offset": 0,
+            "version_min": 1,
+            "version_max": 2,
+            "version_write": 2,
+            "elide_unchanged": true,
+            "debounce_as_record": true
+          },
+          "setting": "mic_gain",
+          "offset": 2,
+          "raw_min": 0,
+          "raw_max": 36
+        },
+        {
+          "storage": "XIAOTAI_PREFERENCE_FIELD",
+          "record": {
+            "space": "xmini_ui",
+            "key": "audio",
+            "size": 4,
+            "version_offset": 0,
+            "version_min": 1,
+            "version_max": 2,
+            "version_write": 2,
+            "elide_unchanged": true,
+            "debounce_as_record": true
+          },
+          "setting": "guidance",
+          "offset": 3,
+          "raw_min": 0,
+          "raw_max": 1,
+          "since_version": 2,
+          "before_raw": 0,
+          "before_value": 1
+        }
+      ]
+    },
+    "settings": {
+      "volume_default": 40,
+      "screen_sleep_default_s": -1
+    },
+    "companion": {
+      "home_online_requires_transport": true,
+      "room_end_feedback": true,
+      "room_full_unassigned_key_menu": true,
+      "provisioning_cancel_from_keys": true,
+      "binding_guide_six_digits": true,
+      "announce_on_code": true,
+      "announce_repeat_s": 30,
+      "announce_repeat_from_end": false,
+      "announce_follows_guidance": true,
+      "hold_refuses_sessions": true,
+      "keep_saved_wifi_on_reprovision": true,
+      "ai_talk_show_elapsed": true,
+      "stream_active_text": "通话中",
+      "stream_show_elapsed": true,
+      "contacts_dial_on_select": true,
+      "contacts_refresh_empty_on_confirm": true,
+      "contacts_number_unnamed_wechat": true
+    },
+    "ui": {
+      "theme": "mono128",
+      "show_start_failure": true,
+      "layer_bytes": 1024
+    },
+    "at": {
+      "task_stack_bytes": "XIAOTAI_AT_NO_TASK",
+      "setting_write_allow": ["audio.volume", "audio.mic_gain", "guidance.enabled"]
+    },
+    "recognition_config": {
+      "legacy_http_business_error_as_fail": true
+    },
+    "media": {
+      "diagnostics.keep_until_done": 1,
+      "diagnostics.trace_stop_on_dump": 1,
+      "diagnostics.keep_record_after_dump": 1,
+      "downlink.capacity_packets": 10,
+      "playout.pacer_policy": 3,
+      "echo_gate.enabled": 1,
+      "task.capture.priority": 5,
+      "task.uplink.priority": 4,
+      "uplink.max_queue_age_ms": 100,
+      "task.playout.priority": 5,
+      "power.idle_close_ms": 1
+    },
+    "ai_talk": {
+      "token_timeout_ms": 20000,
+      "connect_timeout_ms": 20000,
+      "request_downlink": true,
+      "command_max_bytes": 12288,
+      "command_pool_bytes": 16384,
+      "end_on_platform_offline": true,
+      "pause_platform_signaling_while_active": true,
+      "resume_signaling_after_link_release": true,
+      "latency": {
+        "start_ms": 20,
+        "base_ms": 20,
+        "min_ms": 20,
+        "max_ms": 160
+      }
+    },
+    "call": {
+      "strict_failed_accept_room_id": false,
+      "end_on_platform_offline": true,
+      "pause_platform_signaling_while_active": true,
+      "ring_timeout_ms": 30000,
+      "answer_timeout_ms": 35000,
+      "connect_timeout_ms": 20000,
+      "require_fresh_contacts": true,
+      "latency": {
+        "start_ms": 20,
+        "base_ms": 20,
+        "min_ms": 20,
+        "max_ms": 160
+      }
+    },
+    "room": {
+      "notify_deferred_no_mem": true,
+      "accept_alaw_join_reply": false,
+      "request_downlink": true,
+      "talk_signal_before_gate": true
+    },
+    "stream": {
+      "down_audio_stream": 11,
+      "pause_admission_on_local_stop": true,
+      "wait_initial_contact_confirmation": true
+    },
+    "environment": {
+      "occupied_before_invalid_base": true
+    }
+  },
+  "options": {
+    "TIRTC_IDLE_STACK_COMPACT": true,
+    "AI_TALK_TOOLS_MAX": 16,
+    "AT_RESTART_COMMAND": false,
+    "AT_RESTART_FORCE": false,
+    "AT_SETTING_WRITE": true,
+    "AT_INTENT_COMMAND": false,
+    "UI_OWNER_FRAME_WORKSPACE": true,
+    "SOUNDS_PACK_GUIDE_ZH_ALAW8K": true,
+    "FRAMEWORK_OWNER_PRIORITY": 4,
+    "UI_TASK_PRIORITY": 4,
+    "MEDIA_ALAW_FIXED_FRAMES": true,
+    "PROVISIONING_LOCAL_POLICY": 0,
+    "PROVISIONING_BEGIN_FAILURE": 1,
+    "PROVISIONING_SETTLE_WAIT_MS": 0,
+    "PROVISIONING_STORE_PACKED_RETRY": true,
+    "CONTACT_KINDS_MAX": 2
+  },
+  "sdkconfig": [
+    "CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=4",
+    "CONFIG_ESP_WIFI_RX_BA_WIN=4",
+    "CONFIG_SPI_FLASH_ROM_IMPL=y",
+    "CONFIG_LWIP_UDP_RECVMBOX_SIZE=16",
+    "CONFIG_HEAP_PLACE_FUNCTION_INTO_FLASH=y",
+    "CONFIG_LWIP_SNTP_MAX_SERVERS=2",
+    "CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y",
+    "CONFIG_MBEDTLS_DYNAMIC_BUFFER=y",
+    "CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE=n",
+    "CONFIG_MBEDTLS_SSL_PROTO_TLS1_3=n",
+    "CONFIG_MBEDTLS_HARDWARE_MPI=y",
+    "CONFIG_MBEDTLS_LARGE_KEY_SOFTWARE_MPI=y",
+    "CONFIG_MBEDTLS_MPI_USE_INTERRUPT=y",
+    "CONFIG_MBEDTLS_MPI_INTERRUPT_LEVEL=0",
+    "CONFIG_MBEDTLS_DHM_C=n",
+    "CONFIG_BT_ENABLED=n",
+    "CONFIG_AUDIO_ENCODER_G711_SUPPORT=y",
+    "CONFIG_AUDIO_DECODER_G711_SUPPORT=y",
+    "CONFIG_AUDIO_ENCODER_OPUS_SUPPORT=n",
+    "CONFIG_AUDIO_DECODER_OPUS_SUPPORT=n",
+    "CONFIG_AUDIO_ENCODER_AAC_SUPPORT=n",
+    "CONFIG_AUDIO_ENCODER_AMRNB_SUPPORT=n",
+    "CONFIG_AUDIO_ENCODER_AMRWB_SUPPORT=n",
+    "CONFIG_AUDIO_ENCODER_ADPCM_SUPPORT=n",
+    "CONFIG_AUDIO_ENCODER_ALAC_SUPPORT=n",
+    "CONFIG_AUDIO_ENCODER_PCM_SUPPORT=n",
+    "CONFIG_AUDIO_ENCODER_SBC_SUPPORT=n",
+    "CONFIG_AUDIO_ENCODER_LC3_SUPPORT=n",
+    "CONFIG_AUDIO_DECODER_AAC_SUPPORT=n",
+    "CONFIG_AUDIO_DECODER_MP3_SUPPORT=n",
+    "CONFIG_AUDIO_DECODER_AMRNB_SUPPORT=n",
+    "CONFIG_AUDIO_DECODER_AMRWB_SUPPORT=n",
+    "CONFIG_AUDIO_DECODER_FLAC_SUPPORT=n",
+    "CONFIG_AUDIO_DECODER_VORBIS_SUPPORT=n",
+    "CONFIG_AUDIO_DECODER_ADPCM_SUPPORT=n",
+    "CONFIG_AUDIO_DECODER_ALAC_SUPPORT=n",
+    "CONFIG_AUDIO_DECODER_PCM_SUPPORT=n",
+    "CONFIG_AUDIO_DECODER_SBC_SUPPORT=n",
+    "CONFIG_AUDIO_DECODER_LC3_SUPPORT=n",
+    "CONFIG_AUDIO_SIMPLE_DEC_WAV_SUPPORT=n",
+    "CONFIG_AUDIO_SIMPLE_DEC_M4A_SUPPORT=n",
+    "CONFIG_AUDIO_SIMPLE_DEC_TS_SUPPORT=n"
+  ],
+  "budget": {
+    "internal_bytes": 59392,
+    "baseline_bytes": 53248
+  },
+  "variants": {
+    "diagnostics": {
+      "parameters": {
+        "at": {
+          "no_platform_console": false
+        }
+      },
+      "options": {
+        "UI_CAPTURE": true,
+        "MEDIA_TRACE": true,
+        "MEDIA_TEST_COMMANDS": true,
+        "MEDIA_SOUND_COMMANDS": true,
+        "NET_PATTERN_PROBE": true,
+        "TRANSPORT_MEMTRACE": true
+      }
+    }
+  }
+}
