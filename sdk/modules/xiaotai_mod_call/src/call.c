@@ -29,6 +29,14 @@ static const xiaotai_link_media_t link_audio = {
     .receive_formats = {{XIAOTAI_LINK_CODEC_G711A, 8000, 1}},
 };
 
+xiaotai_link_media_t call_link_audio(void)
+{
+    xiaotai_link_media_t media = link_audio;
+    media.send = xiaotai_media_can_send(&audio);
+    media.receive = xiaotai_media_can_receive(&audio);
+    return media;
+}
+
 static struct {
     xiaotai_call_config_t config;
     xiaotai_call_status_t status;
@@ -461,20 +469,22 @@ static void activate(void)
     if (!s_call.opened || (s_call.status.outgoing &&
         (!s_call.answered || !s_call.room[0] || s_call.status.state != XIAOTAI_CALL_OUTGOING))) return;
     const uint32_t link = s_call.status.link;
+    const xiaotai_link_media_t media = call_link_audio();
     const xiaotai_media_session_t session = {
-        .generation = link, .uplink = audio, .downlink = audio, .downlink_burst_ms = BURST_MS,
+        .generation = link, .uplink = media.send ? audio : (xiaotai_media_format_t){0},
+        .downlink = media.receive ? audio : (xiaotai_media_format_t){0}, .downlink_burst_ms = BURST_MS,
         .duplex = true, .sink = xiaotai_link_audio_sink(), .latency = s_call.config.latency,
         .flags = s_call.config.uplink_noise_gate ? XIAOTAI_MEDIA_GATE_IDLE_NOISE : 0, .event = media_event,
     };
-    xiaotai_err_t err = xiaotai_media_open(&session);
+    xiaotai_err_t err = media.send || media.receive ? xiaotai_media_open(&session) : XIAOTAI_OK;
     const char *failure = s_call.status.outgoing ? NULL : "p2p_error";
     if (err != XIAOTAI_OK) {
         call_finish(XIAOTAI_CALL_END_AUDIO, err, false, failure);
         return;
     }
-    s_call.media = true;
-    err = xiaotai_link_receive(link, XIAOTAI_LINK_AUDIO, NULL, NULL);
-    if (err == XIAOTAI_OK) err = xiaotai_link_permit(link, XIAOTAI_LINK_AUDIO, true);
+    s_call.media = media.send || media.receive;
+    if (media.receive) err = xiaotai_link_receive(link, XIAOTAI_LINK_AUDIO, NULL, NULL);
+    if (err == XIAOTAI_OK && media.send) err = xiaotai_link_permit(link, XIAOTAI_LINK_AUDIO, true);
     if (err != XIAOTAI_OK) {
         call_finish(XIAOTAI_CALL_END_NETWORK, err, false, failure);
         return;
@@ -648,7 +658,7 @@ static xiaotai_link_handlers_t handlers(uintptr_t listener)
 static xiaotai_link_profile_t profile(bool video)
 {
     xiaotai_link_profile_t result = {
-        .audio = link_audio, .video = video ? s_call.video : (xiaotai_link_media_t){0},
+        .audio = call_link_audio(), .video = video ? s_call.video : (xiaotai_link_media_t){0},
         .command_max_bytes = CALL_COMMAND_BYTES, .command_pool_bytes = CALL_COMMAND_SHARE,
         .track_peer_retirement = s_call.config.pause_platform_signaling_while_active,
     };

@@ -40,7 +40,7 @@ static const char *wire_codec(xiaotai_video_codec_t codec)
     switch (codec) {
     case XIAOTAI_VIDEO_CODEC_H264: return "[\"h264\"]";
     case XIAOTAI_VIDEO_CODEC_JPEG: return "[\"mjpeg\"]";
-    default: return "[]";
+    default: return NULL;
     }
 }
 
@@ -52,10 +52,13 @@ int stream_video_profile_write(char *out, size_t capacity, void *ctx)
     const int n = snprintf(rotation, sizeof(rotation), "%u", (unsigned)profile->rotation * 90U);
     if (!out || n < 0 || (size_t)n >= sizeof(rotation)) return -1;
     const char *quote = config->aspect_ratio_number ? "" : "\"";
+    const char *up = wire_codec(profile->uplink);
+    const char *down = xiaotai_video_has_viewport(config->display) ? wire_codec(profile->downlink) : NULL;
+    if (!up && !down) return 0;
     const char *pieces[] = {
-        "\"up_video_mt\":", wire_codec(profile->uplink),
-        ",\"down_video_mt\":", wire_codec(profile->downlink),
-        ",\"camera_rotation\":", rotation,
+        up ? "\"up_video_mt\":" : "", up ? up : "", up ? "," : "",
+        down ? "\"down_video_mt\":" : "", down ? down : "", down ? "," : "",
+        "\"camera_rotation\":", rotation,
         ",\"hor_mirror\":", config->mirror_horizontal ? "true" : "false",
         ",\"vert_mirror\":", config->mirror_vertical ? "true" : "false",
         ",\"aspect_ratio\":", quote, config->aspect_ratio ? config->aspect_ratio : "4:3", quote,

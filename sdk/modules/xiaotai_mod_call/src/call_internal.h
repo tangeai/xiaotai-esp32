@@ -15,6 +15,8 @@
 #define CALL_RESPONSE_BYTES 2048U
 #define CALL_INVALID_RESPONSE 0x108
 
+xiaotai_link_media_t call_link_audio(void);
+
 typedef enum {
     CALL_REPAIR_NONE, CALL_REPAIR_QUERY, CALL_REPAIR_RELEASE, CALL_REPAIR_VERIFY,
 } call_repair_step_t;

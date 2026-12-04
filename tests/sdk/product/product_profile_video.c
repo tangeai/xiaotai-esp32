@@ -126,10 +126,10 @@ static void string(const xiaotai_json_doc_t *doc, int object, const char *key, c
 
 static void codec_array(const xiaotai_json_doc_t *doc, int object, const char *key, const char *expected)
 {
-    const int array = field(doc, object, key);
-    CHECK(doc->tokens[array].type == XIAOTAI_JSON_ARRAY);
-    CHECK(doc->tokens[array].children == (expected ? 1 : 0));
-    if (expected) CHECK(xiaotai_json_equals(doc, xiaotai_json_at(doc, array, 0), expected));
+    const int array = xiaotai_json_get(doc, object, key);
+    if (!expected) { CHECK(array < 0); return; }
+    CHECK(array >= 0 && doc->tokens[array].type == XIAOTAI_JSON_ARRAY && doc->tokens[array].children == 1);
+    CHECK(xiaotai_json_equals(doc, xiaotai_json_at(doc, array, 0), expected));
 }
 
 /* Both boards' cameras give a picture that stands upright after a quarter
@@ -190,7 +190,7 @@ static void check_document(const xiaotai_http_host_request_t *request)
     codec_array(&doc, stream, "down_audio_mt", "alaw");
     codec_array(&doc, stream, "up_video_mt", expect_video ? "mjpeg" : NULL);
     codec_array(&doc, stream, "down_video_mt", NULL);
-    boolean(&doc, stream, "no_video", !expect_video);
+    CHECK(xiaotai_json_get(&doc, stream, "no_video") < 0);
     if (expect_video) {
         integer(&doc, stream, "up_video_streamid", 11);
         integer(&doc, stream, "down_video_streamid", 15);
@@ -205,7 +205,7 @@ static void check_document(const xiaotai_http_host_request_t *request)
     /* A device without H.264 sends JPEG to the other device and shows nothing itself. */
     codec_array(&doc, call, "up_video_mt", PRODUCT_TEST_PROFILE_EXPECT_CALL ? "mjpeg" : NULL);
     codec_array(&doc, call, "down_video_mt", NULL);
-    boolean(&doc, call, "no_video", !PRODUCT_TEST_PROFILE_EXPECT_CALL);
+    CHECK(xiaotai_json_get(&doc, call, "no_video") < 0);
     geometry(&doc, call, PRODUCT_TEST_PROFILE_EXPECT_CALL ? "15:11" : "4:3",     /* the picture it sends: 240 x 176 */
              PRODUCT_TEST_PROFILE_EXPECT_CALL);
 
@@ -213,12 +213,14 @@ static void check_document(const xiaotai_http_host_request_t *request)
     integer(&doc, voip, "screen_height", 240);
     integer(&doc, voip, "calling_timeout_sec", 30);
     integer(&doc, voip, "down_video_rotation", 0);
+    string(&doc, voip, "up_audio_mt", "alaw");
     string(&doc, voip, "down_audio_mt", "alaw");
     /* The phone gets the same JPEG picture. */
-    string(&doc, voip, "up_video_mt", PRODUCT_TEST_PROFILE_EXPECT_CALL ? "mjpeg" : "none");
-    string(&doc, voip, "down_video_mt", "none");
+    if (PRODUCT_TEST_PROFILE_EXPECT_CALL) string(&doc, voip, "up_video_mt", "mjpeg");
+    else CHECK(xiaotai_json_get(&doc, voip, "up_video_mt") < 0);
+    CHECK(xiaotai_json_get(&doc, voip, "down_video_mt") < 0);
     string(&doc, voip, "video_res_mode", "auto");
-    boolean(&doc, voip, "no_video", !PRODUCT_TEST_PROFILE_EXPECT_CALL);
+    CHECK(xiaotai_json_get(&doc, voip, "no_video") < 0);
     geometry(&doc, voip, PRODUCT_TEST_PROFILE_EXPECT_CALL ? "15:11" : "4:3", PRODUCT_TEST_PROFILE_EXPECT_CALL);
     atomic_store(&posted_bytes, request->body_size);
     CHECK(atomic_fetch_add(&posts, 1U) == 0U);

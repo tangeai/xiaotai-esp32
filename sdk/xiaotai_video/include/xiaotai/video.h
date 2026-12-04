@@ -245,6 +245,9 @@ xiaotai_err_t xiaotai_video_require_uplink(const xiaotai_video_profile_t *profil
 xiaotai_err_t xiaotai_video_require_downlink(const xiaotai_video_downlink_t *downlink);
 xiaotai_err_t xiaotai_video_require_viewport(const xiaotai_video_viewport_t *viewport);
 
+/* Whether a renderer has declared a viewport for this display. */
+bool xiaotai_video_has_viewport(uint8_t display);
+
 /* ------------------------------------------------------------- capabilities */
 
 typedef struct {

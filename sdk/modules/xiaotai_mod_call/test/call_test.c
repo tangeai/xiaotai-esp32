@@ -338,6 +338,16 @@ xiaotai_err_t xiaotai_media_require(const xiaotai_media_requirement_t *r)
     return XIAOTAI_OK;
 }
 
+bool xiaotai_media_can_send(const xiaotai_media_format_t *format)
+{
+    return format->encoding == XIAOTAI_CODEC_G711A;
+}
+
+bool xiaotai_media_can_receive(const xiaotai_media_format_t *format)
+{
+    return format->encoding == XIAOTAI_CODEC_G711A;
+}
+
 xiaotai_err_t xiaotai_media_open(const xiaotai_media_session_t *m)
 {
     assert(m->generation == s.link && m->duplex && m->uplink.rate_hz == 8000 && m->downlink.channels == 1 &&
@@ -1614,20 +1624,21 @@ static void scene_members(const char *scene, size_t bytes, bool video, bool voic
     xiaotai_json_token_t tokens[48];
     xiaotai_json_doc_t doc;
     assert(xiaotai_json_parse(scene, bytes, tokens, 48, NULL, &doc) == XIAOTAI_OK);
-    assert(tokens[0].type == XIAOTAI_JSON_OBJECT && tokens[0].children == (video || voice_geometry ? 12 : 7));
+    assert(tokens[0].type == XIAOTAI_JSON_OBJECT && tokens[0].children == (video ? 11 : voice_geometry ? 9 : 4));
     static const char *const arrays[] = {"up_audio_mt", "down_audio_mt", "up_video_mt", "down_video_mt"};
     for (size_t i = 0; i < 4; ++i) {
         const int array = xiaotai_json_get(&doc, 0, arrays[i]);
         const char *codec = i < 2 ? "alaw" : video ? "h264" : NULL;
-        assert(array > 0 && tokens[array].type == XIAOTAI_JSON_ARRAY);
-        assert(tokens[array].children == (codec != NULL));
-        if (codec) assert(xiaotai_json_equals(&doc, xiaotai_json_at(&doc, array, 0), codec));
+        if (codec) {
+            assert(array > 0 && tokens[array].type == XIAOTAI_JSON_ARRAY && tokens[array].children == 1);
+            assert(xiaotai_json_equals(&doc, xiaotai_json_at(&doc, array, 0), codec));
+        } else assert(array < 0);
     }
     int64_t value;
     bool flag;
     assert(xiaotai_json_int(&doc, xiaotai_json_get(&doc, 0, "audio_rate"), &value) == XIAOTAI_OK && value == 8000);
     assert(xiaotai_json_int(&doc, xiaotai_json_get(&doc, 0, "audio_channels"), &value) == XIAOTAI_OK && value == 1);
-    assert(xiaotai_json_bool(&doc, xiaotai_json_get(&doc, 0, "no_video"), &flag) == XIAOTAI_OK && flag != video);
+    assert(xiaotai_json_get(&doc, 0, "no_video") < 0);
     if (!video && !voice_geometry) return;
     scene_string(&doc, "aspect_ratio", "4:3");
     scene_string(&doc, "object_fit", "contain");
@@ -1656,7 +1667,7 @@ static void test_profile(void *ctx)
     } else assert(short_write < 0);
     call_diagnostic_counters_t diag;
     call_diagnostic_counters(&diag);
-    assert(diag.profile_fallbacks == (test_scene_fail ? 3U : video ? 1U : 0U));
+    assert(diag.profile_fallbacks == (test_scene_fail ? (voice_geometry ? 3U : 2U) : video ? 1U : 0U));
 }
 
 static void assert_first_video(const xiaotai_link_media_t *v)

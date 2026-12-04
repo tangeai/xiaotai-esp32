@@ -1006,16 +1006,12 @@ xiaotai_err_t xiaotai_platform_profile_scene(const char *scene, xiaotai_platform
  *   - the host writes the members of its own session (audio, screen,
  *     timeouts), every stream number of the scene, audio and video (stream
  *     numbers belong to the side that puts them into the link description,
- *     which is the host), and "no_video", decided by the number of parts
- *     spliced in;
+ *     which is the host);
  *   - a part writes the video members proper (codecs, rotation, aspect
- *     ratio, mirrors, fit, resolution mode) and never a stream number or
- *     "no_video", so the same part is right on every host.
- * When no part was spliced in, the host writes its "no video" members
- * instead: empty or "none" codecs and "no_video":true, plus whatever further
- * members the deployed firmware of the product reports without video (a
- * per-product option of the host). The server reads members by name; their
- * order carries no meaning. */
+ *     ratio, mirrors, fit, resolution mode) and omits codec fields for
+ *     unsupported directions. Stream numbers belong to the host.
+ * When no video parts were spliced in, both video codec fields are absent.
+ * The server reads members by name; their order carries no meaning. */
 #define XIAOTAI_PLATFORM_SLOT_SCENE "profile.scene"
 typedef struct {
     /* [owner] Writes `"name":value` members, separated by commas, without
@@ -1043,8 +1039,7 @@ typedef struct {
  * XIAOTAI_PLATFORM_SCENE_PARTS_MAX. The text is neither closed nor
  * terminated: the writer adds its remaining members and the "}", so it
  * passes as capacity only what the parts may use (its buffer minus what it
- * still writes). Returns the number of parts spliced in, which tells the
- * writer whether the scene has video ("no_video"). */
+ * still writes). Returns the number of parts spliced in. */
 size_t xiaotai_platform_scene_parts(const char *activity, const char *scene, char *out, size_t capacity,
                                     size_t *length);
 

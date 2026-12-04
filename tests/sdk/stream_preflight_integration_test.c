@@ -137,8 +137,8 @@ bool xiaotai_media_can_send(const xiaotai_media_format_t *format)
 
 bool xiaotai_media_can_receive(const xiaotai_media_format_t *format)
 {
-    assert(format->encoding == XIAOTAI_CODEC_OPUS);
-    return false;
+    assert(format->encoding == XIAOTAI_CODEC_G711A || format->encoding == XIAOTAI_CODEC_OPUS);
+    return format->encoding == XIAOTAI_CODEC_G711A;
 }
 
 xiaotai_err_t xiaotai_media_open(const xiaotai_media_session_t *session)

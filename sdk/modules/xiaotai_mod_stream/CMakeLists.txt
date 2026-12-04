@@ -9,7 +9,7 @@
 #
 set(sources src/stream.c src/stream_profile.c src/stream_at.c)
 set(requires xiaotai_port xiaotai_framework xiaotai_mod_binding xiaotai_platform xiaotai_transport
-             xiaotai_media xiaotai_eventlog xiaotai_at)
+             xiaotai_media xiaotai_eventlog xiaotai_at xiaotai_json)
 if(ESP_PLATFORM)
     idf_build_get_property(selected XIAOTAI_SELECTED)
 elseif(XIAOTAI_HOST_PRODUCT_SELECTION)

@@ -648,15 +648,16 @@ static void config_tests(xiaotai_video_call_config_t config)
 static void check_codec(const xiaotai_json_doc_t *doc, const char *key, const char *codec, bool arrays)
 {
     const int index = xiaotai_json_get(doc, 0, key);
+    if (!codec) { assert(index < 0); return; }
     assert(index >= 0);
     if (!arrays) {
-        assert(xiaotai_json_equals(doc, index, codec ? codec : "none"));
+        assert(xiaotai_json_equals(doc, index, codec));
         return;
     }
     /* Another device may send either; this one sends one. */
-    const bool both = codec && !strcmp(key, "down_video_mt");
-    assert(doc->tokens[index].type == XIAOTAI_JSON_ARRAY && doc->tokens[index].children == (both ? 2 : codec ? 1 : 0));
-    if (codec) assert(xiaotai_json_equals(doc, xiaotai_json_at(doc, index, 0), codec));
+    const bool both = !strcmp(key, "down_video_mt");
+    assert(doc->tokens[index].type == XIAOTAI_JSON_ARRAY && doc->tokens[index].children == (both ? 2 : 1));
+    assert(xiaotai_json_equals(doc, xiaotai_json_at(doc, index, 0), codec));
     if (both) assert(xiaotai_json_equals(doc, xiaotai_json_at(doc, index, 1), "mjpeg"));
 }
 
@@ -684,7 +685,7 @@ static void check_profile(void *unused)
         xiaotai_json_doc_t doc;
         size_t count;
         assert(xiaotai_json_parse(text, (size_t)n + 2, tokens, 32, &count, &doc) == XIAOTAI_OK);
-        assert(tokens[0].children == (arrays ? 6U : 8U) + (missing_camera ? 0U : 1U));
+        assert(tokens[0].children == (arrays ? 4U : 6U) + (use_display ? 1U : 0U) + (missing_camera ? 0U : 2U));
         check_codec(&doc, "up_video_mt", missing_camera ? NULL : "h264", arrays);
         check_codec(&doc, "down_video_mt", !use_display ? NULL : arrays ? "h264" : "mjpeg", arrays);
 

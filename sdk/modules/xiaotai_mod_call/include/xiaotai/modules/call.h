@@ -339,8 +339,8 @@ xiaotai_err_t xiaotai_call_send_message(uint32_t session, uint8_t type, const vo
  *     first such contribution is used; further ones are counted.
  *   - scene parts (XIAOTAI_PLATFORM_SLOT_SCENE, xiaotai/platform.h): their
  *     members are written into the scene after the module's own audio
- *     members, and the scene then says "no_video":false. A part that does
- *     not fit makes the module report the scene without video (counted).
+ *     members. Unsupported directions are omitted. A part that does not
+ *     fit makes the module omit video capabilities (counted).
  * Contributions are read from start() on. Without a link video part an
  * announced video call rings and is answered as a voice call
  * (XIAOTAI_CALL_VIDEO_OFFERED); a media type that is neither voice nor video

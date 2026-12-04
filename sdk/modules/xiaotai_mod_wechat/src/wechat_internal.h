@@ -66,13 +66,13 @@ void wx_refusals_platform(const xiaotai_event_t *event);
 void wx_refusal_noted(bool failed);
 void wx_refusal_invalid(void);
 xiaotai_err_t wx_profile_init(void);
-const xiaotai_media_format_t *wx_profile_audio(void);
+void wx_profile_audio(const xiaotai_media_format_t **up, const xiaotai_media_format_t **down);
 uint32_t wx_profile_video_fallbacks(void);
 void wx_profile_reset(void);
 int wx_contact_kind(void);
 void wx_diagnostics(uint32_t *extra_video, uint32_t *lost_events, uint32_t *invalid_refusals);
 xiaotai_err_t wx_at_init(void);
-const xiaotai_media_format_t *wx_audio_format(void);
+const xiaotai_media_format_t *wx_audio_format(bool uplink);
 const xiaotai_wechat_config_t *wx_config(void);
 /* Keep the input bytes valid until the last use of the view. */
 xiaotai_err_t wx_parse(const char *data, size_t size, xiaotai_json_view_t *root);
