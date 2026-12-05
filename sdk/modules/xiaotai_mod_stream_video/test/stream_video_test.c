@@ -68,6 +68,11 @@ xiaotai_err_t xiaotai_video_resolve(const xiaotai_video_profile_t *p, size_t cam
 }
 xiaotai_err_t xiaotai_video_require_uplink(const xiaotai_video_profile_t *p) { f.uplink = p; return XIAOTAI_OK; }
 xiaotai_err_t xiaotai_video_require_downlink(const xiaotai_video_downlink_t *p) { f.downlink = p; return XIAOTAI_OK; }
+bool xiaotai_video_has_viewport(uint8_t display)
+{
+    return display == 0 && !f.missing_viewport;
+}
+
 xiaotai_err_t xiaotai_video_require_viewport(const xiaotai_video_viewport_t *p)
 {
     f.viewport = p;
@@ -151,6 +156,14 @@ const xiaotai_stream_config_t *stream_config(void)
         .up_audio_stream = 10, .down_audio_stream = 14, .up_video_stream = 11, .down_video_stream = 15,
     };
     return &config;
+}
+const xiaotai_link_media_t *stream_audio(void)
+{
+    static const xiaotai_link_media_t media = {
+        .send = true, .send_stream = 10, .send_format = {XIAOTAI_LINK_CODEC_G711A, 8000, 1},
+        .receive = true, .receive_stream = 14, .receive_formats = {{XIAOTAI_LINK_CODEC_G711A, 8000, 1}},
+    };
+    return &media;
 }
 bool stream_has_video(void) { return f.media != NULL; }
 void stream_profile_overflow(void) { ++f.overflows; }
@@ -502,10 +515,9 @@ static void write_profile(void *ctx)
     f.profile[f.profile_size] = '\0';
 }
 
-#define AUDIO "{\"up_audio_streamid\":10,\"down_audio_streamid\":14,\"up_audio_mt\":[\"alaw\"],\"down_audio_mt\":[\"alaw\"],\"audio_rate\":8000,\"audio_channels\":1,"
-#define VIDEO_IDS ",\"up_video_streamid\":11,\"down_video_streamid\":15,\"no_video\":false}"
-#define VIDEO_S3 "\"up_video_mt\":[\"mjpeg\"],\"down_video_mt\":[],\"camera_rotation\":0,\"hor_mirror\":false,\"vert_mirror\":false,\"aspect_ratio\":\"4:3\",\"object_fit\":\"contain\""
-#define VIDEO_NONE "\"up_video_mt\":[],\"down_video_mt\":[],\"no_video\":true}"
+#define AUDIO "{\"up_audio_streamid\":10,\"up_audio_mt\":[\"alaw\"],\"down_audio_streamid\":14,\"down_audio_mt\":[\"alaw\"],\"audio_rate\":8000,\"audio_channels\":1"
+#define VIDEO_IDS ",\"up_video_streamid\":11,\"down_video_streamid\":15}"
+#define VIDEO_S3 "\"up_video_mt\":[\"mjpeg\"],\"camera_rotation\":0,\"hor_mirror\":false,\"vert_mirror\":false,\"aspect_ratio\":\"4:3\",\"object_fit\":\"contain\""
 #define VIDEO_P4(ratio) "\"up_video_mt\":[\"h264\"],\"down_video_mt\":[\"h264\"],\"camera_rotation\":0,\"hor_mirror\":false,\"vert_mirror\":false,\"aspect_ratio\":" ratio ",\"object_fit\":\"contain\""
 
 static void verify_profile(const char *part, const char *done)
@@ -530,26 +542,32 @@ static void test_profile(void)
     }
     CHECK(xiaotai_stream_video_configure(&(xiaotai_stream_video_config_t){.object_fit = "a\"b"}) == XIAOTAI_ERR_INVALID_ARG);
     OK(setup(NULL));
-    verify_profile(NULL, AUDIO VIDEO_NONE);
+    verify_profile(NULL, AUDIO "}");
     reset();
     f.caps.uplink_codecs = JPEG;
     OK(setup(NULL));
-    verify_profile(VIDEO_S3, AUDIO VIDEO_S3 VIDEO_IDS);
+    verify_profile(VIDEO_S3, AUDIO "," VIDEO_S3 VIDEO_IDS);
+    reset();
+    f.caps.downlink_codecs = H264;
+    f.missing_viewport = true;
+    OK(setup(NULL));
+    owner(write_profile, NULL);
+    CHECK(!strcmp(f.profile, AUDIO "}"));
     reset();
     f.caps.uplink_codecs = f.caps.downlink_codecs = H264;
     f.caps.camera_rotation = XIAOTAI_VIDEO_ROTATE_90;
     OK(setup(&(xiaotai_stream_video_config_t){.aspect_ratio = "3:4"}));
-    verify_profile(VIDEO_P4("\"3:4\""), AUDIO VIDEO_P4("\"3:4\"") VIDEO_IDS);
+    verify_profile(VIDEO_P4("\"3:4\""), AUDIO "," VIDEO_P4("\"3:4\"") VIDEO_IDS);
     reset();
     f.caps.uplink_codecs = f.caps.downlink_codecs = H264;
     OK(setup(&(xiaotai_stream_video_config_t){.aspect_ratio = "1.7066666667", .aspect_ratio_number = true}));
-    verify_profile(VIDEO_P4("1.7066666667"), AUDIO VIDEO_P4("1.7066666667") VIDEO_IDS);
+    verify_profile(VIDEO_P4("1.7066666667"), AUDIO "," VIDEO_P4("1.7066666667") VIDEO_IDS);
     reset();
     f.caps.uplink_codecs = JPEG;
     f.caps.camera_rotation = XIAOTAI_VIDEO_ROTATE_270;
     OK(setup(&(xiaotai_stream_video_config_t){.aspect_ratio = "1.5", .object_fit = "cover", .mirror_horizontal = true}));
-    verify_profile("\"up_video_mt\":[\"mjpeg\"],\"down_video_mt\":[],\"camera_rotation\":270,\"hor_mirror\":true,\"vert_mirror\":false,\"aspect_ratio\":\"1.5\",\"object_fit\":\"cover\"",
-                   AUDIO "\"up_video_mt\":[\"mjpeg\"],\"down_video_mt\":[],\"camera_rotation\":270,\"hor_mirror\":true,\"vert_mirror\":false,\"aspect_ratio\":\"1.5\",\"object_fit\":\"cover\"" VIDEO_IDS);
+    verify_profile("\"up_video_mt\":[\"mjpeg\"],\"camera_rotation\":270,\"hor_mirror\":true,\"vert_mirror\":false,\"aspect_ratio\":\"1.5\",\"object_fit\":\"cover\"",
+                   AUDIO ",\"up_video_mt\":[\"mjpeg\"],\"camera_rotation\":270,\"hor_mirror\":true,\"vert_mirror\":false,\"aspect_ratio\":\"1.5\",\"object_fit\":\"cover\"" VIDEO_IDS);
     reset();
 }
 
@@ -609,13 +627,13 @@ static void test_ai_matrix(void)
         f.caps.uplink_codecs = JPEG;
         OK(setup_modules(&s3, h5_enabled, ai_enabled ? &stream_video_matrix_extension : NULL));
         owner(verify_ai_contribution, &ai_enabled);
-        verify_profile(h5_enabled ? VIDEO_S3 : NULL, h5_enabled ? AUDIO VIDEO_S3 VIDEO_IDS : AUDIO VIDEO_NONE);
+        verify_profile(h5_enabled ? VIDEO_S3 : NULL, h5_enabled ? AUDIO "," VIDEO_S3 VIDEO_IDS : AUDIO "}");
         camera_selection_t h5 = {.offered = h5_enabled};
         camera_selection_t ai = {.vision = true, .offered = ai_enabled};
         owner(exercise_camera_owner, &ai);
         owner(exercise_camera_owner, &h5);
         owner(exercise_camera_owner, &ai);
-        verify_profile(h5_enabled ? VIDEO_S3 : NULL, h5_enabled ? AUDIO VIDEO_S3 VIDEO_IDS : AUDIO VIDEO_NONE);
+        verify_profile(h5_enabled ? VIDEO_S3 : NULL, h5_enabled ? AUDIO "," VIDEO_S3 VIDEO_IDS : AUDIO "}");
         reset();
         stream_video_matrix_extension_reset();
     }

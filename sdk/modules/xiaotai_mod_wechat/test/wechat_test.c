@@ -272,18 +272,22 @@ xiaotai_err_t xiaotai_contacts_at(uint8_t index, uint32_t flags, xiaotai_contact
     if (err == XIAOTAI_OK && index == 1) out->kind = 1;
     return err;
 }
-bool xiaotai_media_can_send(const xiaotai_media_format_t *f)
+static bool no_capture, no_playback;
+
+static bool audio_codec_available(const xiaotai_media_format_t *f)
 {
     return f->encoding == XIAOTAI_CODEC_G711A || (encoded_capture && f->encoding == XIAOTAI_CODEC_OPUS);
 }
-bool xiaotai_media_can_receive(const xiaotai_media_format_t *f) { return xiaotai_media_can_send(f); }
+bool xiaotai_media_can_send(const xiaotai_media_format_t *f) { return !no_capture && audio_codec_available(f); }
+bool xiaotai_media_can_receive(const xiaotai_media_format_t *f) { return !no_playback && audio_codec_available(f); }
 const xiaotai_media_sink_t *xiaotai_link_audio_sink(void) { return &sink; }
 xiaotai_err_t xiaotai_media_set_mic_muted(bool mute) { mic = mute; return XIAOTAI_OK; }
 xiaotai_err_t xiaotai_media_open(const xiaotai_media_session_t *session)
 {
     assert(session->generation == link && session->duplex && session->sink == &sink &&
-           session->uplink.encoding == (encoded_capture ? XIAOTAI_CODEC_OPUS : XIAOTAI_CODEC_G711A) &&
-           session->downlink.rate_hz == (encoded_capture ? 16000U : 8000U) &&
+           session->uplink.encoding == (no_capture ? XIAOTAI_CODEC_NONE :
+                                          encoded_capture ? XIAOTAI_CODEC_OPUS : XIAOTAI_CODEC_G711A) &&
+           session->downlink.rate_hz == (no_playback ? 0U : encoded_capture ? 16000U : 8000U) &&
            session->latency.start_ms == 20 && !session->downlink_burst_ms);
     if (fail_media) return fail_media;
     media = *session; media_gen = session->generation; record('M');
@@ -370,9 +374,9 @@ static void observe(const xiaotai_event_t *event, void *ctx)
 static int scene_part(char *out, size_t capacity, void *ctx)
 {
     const char *members = ctx ? "\"extra\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"" :
-        wt99_panel ? "\"up_video_mt\":\"h264\",\"down_video_mt\":\"jpeg\",\"camera_rotation\":0,"
+        wt99_panel ? "\"up_video_mt\":\"h264\",\"down_video_mt\":\"mjpeg\",\"camera_rotation\":0,"
                      "\"aspect_ratio\":1.7066666667,\"video_res_mode\":\"fit_screen\"" :
-                     "\"up_video_mt\":\"h264\",\"down_video_mt\":\"jpeg\",\"camera_rotation\":270,"
+                     "\"up_video_mt\":\"h264\",\"down_video_mt\":\"mjpeg\",\"camera_rotation\":270,"
                      "\"aspect_ratio\":\"3:4\",\"video_res_mode\":\"auto\"";
     const size_t length = strlen(members);
     if (length > capacity) return -1;
@@ -381,6 +385,8 @@ static int scene_part(char *out, size_t capacity, void *ctx)
 }
 
 static const xiaotai_link_media_t video_first = {
+    .send = true, .send_format = {.codec = XIAOTAI_LINK_CODEC_H264},
+    .receive = true, .receive_formats = {{.codec = XIAOTAI_LINK_CODEC_JPEG}},
     .send_stream = 11, .receive_stream = 11, .receive_request = true,
 };
 static const xiaotai_link_media_t video_second = {.send_stream = 12, .receive_stream = 12};
@@ -425,14 +431,16 @@ static xiaotai_err_t settings_init(void)
 }
 
 static void give(void *ctx) { (void)ctx; xiaotai_signal_give(&sync); }
-static void run(void (*fn)(void *))
+static void run_ctx(void (*fn)(void *), void *ctx)
 {
-    if (fn) assert(xiaotai_run(fn, NULL) == XIAOTAI_OK);
+    if (fn) assert(xiaotai_run(fn, ctx) == XIAOTAI_OK);
     for (unsigned i = 0; i < 3; ++i) {
         assert(xiaotai_run(give, NULL) == XIAOTAI_OK);
         assert(xiaotai_signal_take(&sync, 3000));
     }
 }
+static void run(void (*fn)(void *)) { run_ctx(fn, NULL); }
+
 static void at(int64_t target)
 {
     atomic_store(&clock_us, target);
@@ -856,16 +864,22 @@ static void push(unsigned which, const char *channel, uint32_t gen, const char *
     memset(envelope, 'x', (size_t)size); /* No references survive the platform callback. */
 }
 
-static void room(const char *room_id, const char *call, const char *from, const char *who, const char *app)
+static void typed_room(const char *room_id, const char *call, const char *from, const char *who, const char *app,
+                       const char *type)
 {
     char payload[768];
     const int n = snprintf(payload, sizeof(payload),
         "{\"wx_room_id\":\"%s\",\"wx_call_id\":\"%s\",\"wx_from\":\"%s\",\"wx_user_openid\":\"%s\",\"wx_app_id\":\"%s\","
-        "\"wx_room_type\":\"voice\",\"peer_id\":\"whip-peer\",\"token\":\"whip-test-token\","
+        "\"wx_room_type\":\"%s\",\"peer_id\":\"whip-peer\",\"token\":\"whip-test-token\","
         "\"wx_model_id\":\"model\",\"wx_server_token\":\"server-test-token\",\"wx_payload\":\"test-payload\"}",
-        room_id, call, from, who, app);
+        room_id, call, from, who, app, type);
     assert(n > 0 && (size_t)n < sizeof(payload));
     push(0, "wx", identity_generation, payload);
+}
+
+static void room(const char *room_id, const char *call, const char *from, const char *who, const char *app)
+{
+    typed_room(room_id, call, from, who, app, "voice");
 }
 
 static void cancel_room(unsigned which, const char *name)
@@ -1882,8 +1896,8 @@ static void read_scene(char *body, size_t capacity, bool video)
     xiaotai_json_doc_t doc;
     assert(len > 0 && (size_t)len <= capacity && parse_emitted(body, (size_t)len, &doc) == XIAOTAI_OK);
     const bool voice_geometry = wx_config()->voice_profile_geometry;
-    const unsigned geometry_members = video ? 3U + (unsigned)extra_scene : voice_geometry ? 7U : 0U;
-    assert(doc.tokens[0].children == 7U + (panel.desc.width ? 2U : 0U) + geometry_members);
+    const unsigned video_members = video ? 5U + (unsigned)extra_scene : voice_geometry ? 7U : 0U;
+    assert(doc.tokens[0].children == 5U + (panel.desc.width ? 2U : 0U) + video_members);
     if (panel.desc.width) {
         key_int(&doc, "screen_width", panel.desc.width);
         key_int(&doc, "screen_height", panel.desc.height);
@@ -1895,9 +1909,10 @@ static void read_scene(char *body, size_t capacity, bool video)
     key_int(&doc, "audio_channels", 1);
     key_int(&doc, "calling_timeout_sec", 30);
     key_text(&doc, "down_audio_mt", encoded_capture ? "opus" : "alaw");
-    key_text(&doc, "up_video_mt", video ? "h264" : "none");
-    key_text(&doc, "down_video_mt", video ? "jpeg" : "none");
+    key_text(&doc, "up_audio_mt", encoded_capture ? "opus" : "alaw");
     if (video) {
+        key_text(&doc, "up_video_mt", "h264");
+        key_text(&doc, "down_video_mt", "mjpeg");
         key_int(&doc, "camera_rotation", wt99_panel ? 0 : 270);
         key_text(&doc, "video_res_mode", wt99_panel ? "fit_screen" : "auto");
         if (wt99_panel) {
@@ -1921,8 +1936,11 @@ static void read_scene(char *body, size_t capacity, bool video)
         assert(xiaotai_json_get(&doc, 0, "aspect_ratio") < 0);
         assert(xiaotai_json_get(&doc, 0, "extra") < 0);
     }
-    const int no_video = xiaotai_json_get(&doc, 0, "no_video");
-    assert(no_video >= 0 && doc.tokens[no_video].type == (video ? XIAOTAI_JSON_FALSE : XIAOTAI_JSON_TRUE));
+    if (!video) {
+        assert(xiaotai_json_get(&doc, 0, "up_video_mt") < 0);
+        assert(xiaotai_json_get(&doc, 0, "down_video_mt") < 0);
+    }
+    assert(xiaotai_json_get(&doc, 0, "no_video") < 0);
 }
 
 static void scene_case(void *ctx)
@@ -1943,6 +1961,29 @@ static void scene_case(void *ctx)
     assert(scene_writer(body, 18, NULL) < 0);
 }
 
+static void directional_audio_case(void *ctx)
+{
+    (void)ctx;
+    char body[256];
+    const int length = scene_writer(body, sizeof(body), NULL);
+    xiaotai_json_doc_t doc;
+    assert(length > 0 && parse_emitted(body, (size_t)length, &doc) == XIAOTAI_OK);
+    if (no_capture) assert(xiaotai_json_get(&doc, 0, "up_audio_mt") < 0);
+    else key_text(&doc, "up_audio_mt", "alaw");
+    if (no_playback) assert(xiaotai_json_get(&doc, 0, "down_audio_mt") < 0);
+    else key_text(&doc, "down_audio_mt", "alaw");
+
+    wx_announce(&incoming);
+    assert(xiaotai_wechat_accept(0) == XIAOTAI_OK);
+    assert(link_request.profile.audio.send == !no_capture && link_request.profile.audio.receive == !no_playback);
+    mark_open(NULL);
+    used = 0;
+    deliver(0x2000, NULL);
+    assert(status().state == XIAOTAI_WECHAT_ACTIVE);
+    assert((strchr(trace, 'P') != NULL) == !no_capture);
+    assert((strchr(trace, 'R') != NULL) == !no_playback);
+}
+
 static void video_case(void *ctx)
 {
     (void)ctx;
@@ -1951,7 +1992,7 @@ static void video_case(void *ctx)
     wx_announce(&video);
     assert(status().state == XIAOTAI_WECHAT_INCOMING && !refusals);
     assert(((status().flags & XIAOTAI_WECHAT_VIDEO) != 0) == has_video);
-    assert(((status().flags & XIAOTAI_WECHAT_VIDEO_OFFERED) != 0) == (!has_video && !wx_config()->ignore_room_type));
+    assert(((status().flags & XIAOTAI_WECHAT_VIDEO_OFFERED) != 0) == !has_video);
     assert(xiaotai_wechat_accept(0) == XIAOTAI_OK);
     assert(link_request.profile.video.send_stream == (has_video ? video_first.send_stream : 0));
     assert(xiaotai_wechat_request_video(link) == XIAOTAI_ERR_INVALID_STATE);
@@ -1970,22 +2011,31 @@ static void video_case(void *ctx)
 
 static void video_outgoing_start(void *ctx)
 {
-    (void)ctx;
-    assert(has_video && xiaotai_wechat_dial("fake-openid", XIAOTAI_WECHAT_VIDEO, NULL) == XIAOTAI_OK);
+    const bool video_room = ctx != NULL;
+    const uint32_t requested = video_room ? 0 : XIAOTAI_WECHAT_VIDEO;
+    assert(has_video && xiaotai_wechat_dial("fake-openid", requested, NULL) == XIAOTAI_OK);
     xiaotai_json_doc_t doc;
     assert(parse_emitted(request_body, strlen(request_body), &doc) == XIAOTAI_OK);
-    key_text(&doc, "wx_room_type", "video");
+    key_text(&doc, "wx_room_type", video_room ? "voice" : "video");
+    /* Exercise room delivery both before and after the HTTP response. */
+    if (video_room) typed_room("fixture-room", "exact-id", "fake-device", "", "", "video");
     http("{\"code\":0,\"data\":{\"call_id\":\"exact-id\"}}", 200, 0);
-    room("fixture-room", "exact-id", "fake-device", "", "");
+    if (!video_room) room("fixture-room", "exact-id", "fake-device", "", "");
     assert(!link);
 }
+
 static void video_outgoing_ready(void *ctx)
 {
-    (void)ctx;
+    const bool video_room = ctx != NULL;
     assert(status().state == XIAOTAI_WECHAT_CONNECTING && status().outgoing && link);
+    assert(!!(status().flags & XIAOTAI_WECHAT_VIDEO) == video_room);
     const xiaotai_link_media_t *video = &link_request.profile.video;
-    assert(video->send_stream == video_first.send_stream && video->receive_stream == video_first.receive_stream &&
-           video->receive_request == video_first.receive_request);
+    if (video_room) {
+        assert(video->send && video->receive && video->send_stream == video_first.send_stream &&
+               video->receive_stream == video_first.receive_stream && video->receive_request == video_first.receive_request);
+    } else {
+        assert(!video->send && !video->receive);
+    }
 }
 
 static char at_reply[240];
@@ -2179,7 +2229,7 @@ static void signal_media_case(void *ctx)
     const unsigned before = refusals;
     const bool ignore = wx_config()->ignore_room_type;
     const bool unsupported = !ignore && type == WX_TYPE_OTHER;
-    const bool video = has_video && (ignore || type == WX_TYPE_VIDEO || type == WX_TYPE_UNSET);
+    const bool video = has_video && (type == WX_TYPE_VIDEO || type == WX_TYPE_UNSET);
     push(0, "wx", identity_generation, payload);
     assert(!link && !media_gen);
     if (!!status().session == unsupported) fprintf(stderr, "Unexpected admission for legacy media fields: %s\n", fields);
@@ -2488,6 +2538,8 @@ int main(int argc, char **argv)
         cfg.reject_body_bytes = 2047;
         cfg.reasons = profiles[4];
     }
+    no_capture = argc > 2 && !strcmp(argv[2], "downlink-only");
+    no_playback = argc > 2 && !strcmp(argv[2], "uplink-only");
     encoded_capture = argc > 2 && strcmp(argv[2], "opus") == 0;
     if (encoded_capture) cfg.uplink_policy = XIAOTAI_LINK_PEER_STREAM_FOLLOW;
     wt99_panel = argc > 2 && !strcmp(argv[2], "wt99");
@@ -2621,9 +2673,14 @@ int main(int argc, char **argv)
     if (!strcmp(scenario, "reject-binding")) retry_binding();
     if (!strcmp(scenario, "requirements")) run(requirement_case);
     if (!strcmp(scenario, "scene")) run(scene_case);
+    if (!strcmp(scenario, "directional-audio")) run(directional_audio_case);
     if (!strcmp(scenario, "video")) run(video_case);
     if (!strcmp(scenario, "signal-media")) run_signal_media_cases();
-    if (!strcmp(scenario, "video-outgoing")) { run(video_outgoing_start); run(video_outgoing_ready); }
+    if (!strcmp(scenario, "video-outgoing") || !strcmp(scenario, "video-room-outgoing")) {
+        void *mode = !strcmp(scenario, "video-room-outgoing") ? (void *)&has_video : NULL;
+        run_ctx(video_outgoing_start, mode);
+        run_ctx(video_outgoing_ready, mode);
+    }
     if (!strcmp(scenario, "at")) { assert(argc == 3); at_case(argv[2]); }
     if (hangup_case) at_hangup_case(cfg.at_reject_incoming_hangup);
     if (!strcmp(scenario, "reasons")) reasons_case();

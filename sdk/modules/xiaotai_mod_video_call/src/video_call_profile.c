@@ -49,13 +49,14 @@ static const char *codec_name(xiaotai_video_codec_t codec)
 
 static void codec_field(xiaotai_json_writer_t *writer, const char *key, const char *codec, const char *other, bool arrays)
 {
+    if (!codec) return;
     if (arrays) {
         xiaotai_json_array_begin(writer, key);
-        if (codec) xiaotai_json_put_string(writer, NULL, codec);
+        xiaotai_json_put_string(writer, NULL, codec);
         if (other) xiaotai_json_put_string(writer, NULL, other);
         xiaotai_json_array_end(writer);
     } else {
-        xiaotai_json_put_string(writer, key, codec ? codec : "none");
+        xiaotai_json_put_string(writer, key, codec);
     }
 }
 

@@ -239,6 +239,11 @@ xiaotai_err_t xiaotai_video_require_viewport(const xiaotai_video_viewport_t *vie
     return XIAOTAI_OK;
 }
 
+bool xiaotai_video_has_viewport(uint8_t display)
+{
+    return video_require_viewport_for(display) != NULL;
+}
+
 const video_viewport_entry_t *video_require_viewport_for(uint8_t display)
 {
     const video_requirements_t *r = &video_engine.requirements;

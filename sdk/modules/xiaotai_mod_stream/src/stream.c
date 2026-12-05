@@ -32,7 +32,8 @@ typedef struct {
     uint32_t listener, activity, binding, timer, next_hold;
     uint32_t holds[XIAOTAI_STREAM_HOLDS_MAX];
     bool initialized, started, listening, wait_idle, exchange_waiting, environment_gate_held;
-    bool sends_audio, sends_video, media_open, ending, contact_confirmation;
+    xiaotai_link_media_t audio;
+    bool sends_video, media_open, ending, contact_confirmation;
 } stream_t;
 
 static stream_t s_stream;
@@ -77,6 +78,7 @@ void xiaotai_stream_stats(xiaotai_stream_stats_t *stats)
 }
 
 const xiaotai_stream_config_t *stream_config(void) { return &s_stream.config; }
+const xiaotai_link_media_t *stream_audio(void) { return &s_stream.audio; }
 bool stream_has_video(void) { return s_stream.status.video_declared; }
 
 void stream_profile_overflow(void)
@@ -371,21 +373,27 @@ static void opened(void *ctx, uint32_t generation)
         ++s_stream.stats.preempted_others;
         xiaotai_eventlog_note(SOURCE, label, generation, 0);
     }
-    const xiaotai_media_session_t session = {
-        .generation = generation, .uplink = s_stream.sends_audio ? s_alaw : (xiaotai_media_format_t){0},
-        .downlink = s_alaw, .downlink_burst_ms = BURST_MS,
-        .duplex = true, .sink = xiaotai_link_audio_sink(), .latency = s_latency, .event = media_event,
-    };
-    err = xiaotai_media_open(&session);
-    if (err != XIAOTAI_OK) {
-        finish(XIAOTAI_STREAM_END_MEDIA, err, false);
-        return;
+    if (s_stream.audio.send || s_stream.audio.receive) {
+        const bool pcma = s_stream.audio.receive_formats[0].codec == XIAOTAI_LINK_CODEC_G711A;
+        const xiaotai_media_session_t session = {
+            .generation = generation, .uplink = s_stream.audio.send ? s_alaw : (xiaotai_media_format_t){0},
+            .downlink = s_stream.audio.receive ? (pcma ? s_alaw : s_opus) : (xiaotai_media_format_t){0},
+            .downlink_burst_ms = BURST_MS,
+            .duplex = true, .sink = xiaotai_link_audio_sink(), .latency = s_latency, .event = media_event,
+        };
+        err = xiaotai_media_open(&session);
+        if (err != XIAOTAI_OK) {
+            finish(XIAOTAI_STREAM_END_MEDIA, err, false);
+            return;
+        }
+        s_stream.media_open = true;
     }
-    s_stream.media_open = true;
-    err = xiaotai_link_receive(generation, XIAOTAI_LINK_AUDIO, NULL, NULL);
-    if (err != XIAOTAI_OK) {
-        finish(XIAOTAI_STREAM_END_LINK, err, false);
-        return;
+    if (s_stream.audio.receive) {
+        err = xiaotai_link_receive(generation, XIAOTAI_LINK_AUDIO, NULL, NULL);
+        if (err != XIAOTAI_OK) {
+            finish(XIAOTAI_STREAM_END_LINK, err, false);
+            return;
+        }
     }
     s_stream.status.phase = XIAOTAI_STREAM_ACTIVE;
     ++s_stream.stats.started;
@@ -587,27 +595,26 @@ void xiaotai_module_stream_start(void)
 {
     if (s_stream.started) return;
     s_stream.started = true;
-    s_stream.sends_audio = xiaotai_media_can_send(&s_alaw);
     const xiaotai_link_media_t video = video_contribution();
     s_stream.status.video_declared = video.send || video.receive;
     s_stream.sends_video = video.send;
     const xiaotai_link_format_t g711 = {XIAOTAI_LINK_CODEC_G711A, 8000U, 1U};
-    xiaotai_link_listener_t listener = {
+    const bool pcma = xiaotai_media_can_receive(&s_alaw);
+    const bool opus = !s_stream.config.receive_pcma_only && xiaotai_media_can_receive(&s_opus);
+    s_stream.audio = (xiaotai_link_media_t){
+        .send = xiaotai_media_can_send(&s_alaw), .send_stream = s_stream.config.up_audio_stream,
+        .send_format = g711, .receive = pcma || opus, .receive_stream = s_stream.config.down_audio_stream,
+        .receive_request = true,
+    };
+    if (pcma) s_stream.audio.receive_formats[0] = g711;
+    if (opus) s_stream.audio.receive_formats[pcma ? 1 : 0] = (xiaotai_link_format_t){XIAOTAI_LINK_CODEC_OPUS, 16000U, 1U};
+    const xiaotai_link_listener_t listener = {
         .name = SOURCE,
         .admit_open = s_stream.wait_idle ? admit_open : NULL,
         .handlers = {.opened = opened, .closed = closed, .peer_subscribed = peer_subscribed},
-        .profile = {
-            .audio = {
-                .send = s_stream.sends_audio, .send_stream = s_stream.config.up_audio_stream,
-                .send_format = g711, .receive = true, .receive_stream = s_stream.config.down_audio_stream,
-                .receive_request = true, .receive_formats = {g711},
-            },
-            .video = video, .command_max_bytes = COMMAND_MAX, .command_pool_bytes = COMMAND_POOL,
-        },
+        .profile = {.audio = s_stream.audio, .video = video,
+                    .command_max_bytes = COMMAND_MAX, .command_pool_bytes = COMMAND_POOL},
     };
-    if (!s_stream.config.receive_pcma_only && xiaotai_media_can_receive(&s_opus)) {
-        listener.profile.audio.receive_formats[1] = (xiaotai_link_format_t){XIAOTAI_LINK_CODEC_OPUS, 16000U, 1U};
-    }
     const xiaotai_err_t err = xiaotai_link_listen(&listener, &s_stream.listener);
     if (err != XIAOTAI_OK) {
         ++s_stream.stats.listen_failures;

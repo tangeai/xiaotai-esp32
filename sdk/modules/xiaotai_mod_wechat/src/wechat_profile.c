@@ -9,18 +9,28 @@ static const xiaotai_media_format_t alaw = XIAOTAI_MEDIA_FORMAT_G711A_8K;
 static const xiaotai_media_format_t opus = XIAOTAI_MEDIA_FORMAT_OPUS_16K;
 static uint32_t s_video_fallbacks;
 
-static bool supported(const xiaotai_media_format_t *format)
-{
-    return xiaotai_media_can_send(format) && xiaotai_media_can_receive(format);
-}
-
-const xiaotai_media_format_t *wx_profile_audio(void)
+void wx_profile_audio(const xiaotai_media_format_t **up, const xiaotai_media_format_t **down)
 {
     xiaotai_media_info_t info = {0};
     xiaotai_media_info(&info);
-    if (!info.capture_pcm && info.capture_encoding == XIAOTAI_CODEC_OPUS && supported(&opus)) return &opus;
-    if (supported(&alaw)) return &alaw;
-    return supported(&opus) ? &opus : NULL;
+    const bool prefer_opus = !info.capture_pcm && info.capture_encoding == XIAOTAI_CODEC_OPUS;
+    const xiaotai_media_format_t *first = prefer_opus ? &opus : &alaw;
+    const xiaotai_media_format_t *second = prefer_opus ? &alaw : &opus;
+    const bool send_first = xiaotai_media_can_send(first), receive_first = xiaotai_media_can_receive(first);
+    const bool send_second = xiaotai_media_can_send(second), receive_second = xiaotai_media_can_receive(second);
+    if (send_first && receive_first) {
+        *up = *down = first;
+    } else if (send_second && receive_second) {
+        *up = *down = second;
+    } else {
+        *up = send_first ? first : send_second ? second : NULL;
+        *down = receive_first ? first : receive_second ? second : NULL;
+    }
+}
+
+static const char *codec_name(const xiaotai_media_format_t *format)
+{
+    return format->encoding == XIAOTAI_CODEC_OPUS ? "opus" : "alaw";
 }
 
 static size_t append_video(char *out, size_t capacity, size_t length)
@@ -49,15 +59,12 @@ static size_t append_video(char *out, size_t capacity, size_t length)
 static int write_scene(char *out, size_t capacity, void *ctx)
 {
     (void)ctx;
-    static const char omitted[] = ",\"up_video_mt\":\"none\",\"down_video_mt\":\"none\",\"no_video\":true}";
-    static const char omitted_geometry[] = ",\"up_video_mt\":\"none\",\"down_video_mt\":\"none\",\"no_video\":true,"
-                                           "\"camera_rotation\":0,\"down_video_rotation\":0,"
-                                           "\"hor_mirror\":false,\"vert_mirror\":false,\"aspect_ratio\":\"4:3\","
-                                           "\"object_fit\":\"contain\",\"video_res_mode\":\"auto\"}";
-    static const char present[] = ",\"no_video\":false}";
-    const xiaotai_media_format_t *format = wx_audio_format();
-    if (!format) return 0;
-    if (!out || capacity < sizeof(present)) return -1;
+    static const char geometry[] = ",\"camera_rotation\":0,\"down_video_rotation\":0,"
+                                   "\"hor_mirror\":false,\"vert_mirror\":false,\"aspect_ratio\":\"4:3\","
+                                   "\"object_fit\":\"contain\",\"video_res_mode\":\"auto\"}";
+    const xiaotai_media_format_t *up = wx_audio_format(true), *down = wx_audio_format(false);
+    const xiaotai_media_format_t *format = down ? down : up;
+    if (!out || !capacity) return -1;
 
     xiaotai_json_writer_t json;
     xiaotai_json_writer_init(&json, out, capacity);
@@ -67,23 +74,25 @@ static int write_scene(char *out, size_t capacity, void *ctx)
         xiaotai_json_put_int(&json, "screen_width", display->desc.width);
         xiaotai_json_put_int(&json, "screen_height", display->desc.height);
     }
-    xiaotai_json_put_int(&json, "audio_rate", format->rate_hz);
-    xiaotai_json_put_int(&json, "audio_channels", format->channels);
-    xiaotai_json_put_string(&json, "down_audio_mt", format->encoding == XIAOTAI_CODEC_OPUS ? "opus" : "alaw");
+    if (format) {
+        xiaotai_json_put_int(&json, "audio_rate", format->rate_hz);
+        xiaotai_json_put_int(&json, "audio_channels", format->channels);
+    }
+    if (up) xiaotai_json_put_string(&json, "up_audio_mt", codec_name(up));
+    if (down) xiaotai_json_put_string(&json, "down_audio_mt", codec_name(down));
     xiaotai_json_put_int(&json, "calling_timeout_sec", wx_config()->calling_timeout_s);
     xiaotai_json_object_end(&json);
     size_t base;
     if (xiaotai_json_writer_end(&json, &base) != XIAOTAI_OK) return -1;
-    --base; /* Replace the closing brace with the complete video suffix. */
-    if (base > capacity - (sizeof(present) - 1U)) return -1;
-    size_t length = append_video(out, capacity - (sizeof(present) - 1U), base);
-    const bool video = length > base;
-    const bool geometry = wx_config()->voice_profile_geometry;
-    const char *suffix = video ? present : geometry ? omitted_geometry : omitted;
-    const size_t suffix_size = (video ? sizeof(present) : geometry ? sizeof(omitted_geometry) : sizeof(omitted)) - 1U;
-    if (suffix_size > capacity - length) return -1;
-    memcpy(out + length, suffix, suffix_size);
-    return (int)(length + suffix_size);
+    --base; /* Reserve one byte for the closing brace. */
+    const size_t length = append_video(out, capacity - 1U, base);
+    if (length == base && wx_config()->voice_profile_geometry) {
+        if (sizeof(geometry) - 1U > capacity - length) return -1;
+        memcpy(out + length, geometry, sizeof(geometry) - 1U);
+        return (int)(length + sizeof(geometry) - 1U);
+    }
+    out[length] = '}';
+    return (int)(length + 1U);
 }
 
 xiaotai_err_t wx_profile_init(void)

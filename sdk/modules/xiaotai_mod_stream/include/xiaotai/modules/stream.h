@@ -210,26 +210,14 @@ void xiaotai_stream_release(uint32_t hold);
  *     are its business (xiaotai/video_link.h).
  *   - XIAOTAI_PLATFORM_SLOT_SCENE (xiaotai/platform.h): a
  *     xiaotai_platform_scene_part_t writing the video members of the scene
- *     (codecs, rotation, mirrors, aspect ratio, fit). As with every host of
- *     that slot, "no_video" is the host's: a part never writes it.
- *     This module writes its audio stream numbers and audio members, splices
- *     the parts in attachment order (xiaotai_platform_scene_parts), and then
- *     writes, by whether a part was spliced in, either both video stream
- *     numbers and "no_video":false, or the "no video" members. The video
- *     stream numbers are this module's, unlike on the other hosts, because it
- *     is the one that puts them into the link profile (above), so a part
- *     never writes them either.
- * The contributions are collected once, in start(). The first video record
- * is the one used; a later one, and a record that neither sends nor receives
- * or receives without a format, is ignored (counted: extensions_ignored).
- * Without a usable record the link carries no video (the viewer's video
- * subscription is refused) and the scene reports a stream without video
- * ("no_video":true, empty codec lists, no video stream numbers) whatever
- * parts were contributed. With one, the scene carries the parts, both video
- * stream numbers and "no_video":false; when no part was spliced in (each
- * wrote nothing, failed or did not fit) the scene is reported as without
- * video as well and profile_overflows counts it. A record that sends adds
- * XIAOTAI_RESOURCE_CAMERA to the activity. */
+ *     (codecs, rotation, mirrors, aspect ratio, fit). The host writes its
+ *     audio members and appends stream numbers for contributed video.
+ * The link contributions are collected once in start(). The first usable
+ * record is used. Extra records and records without media formats are
+ * counted in extensions_ignored. Without a usable record, the stream
+ * neither accepts video nor reports video codecs. profile_overflows
+ * counts the fallback when no scene part can be appended. A record that
+ * sends adds XIAOTAI_RESOURCE_CAMERA to the activity. */
 
 /* ------------------------------------------------------------------- events */
 

@@ -9,5 +9,5 @@ foreach(mode offer session present profile)
 endforeach()
 xiaotai_host_test(mod_stream_video_no_ui SOURCES stream_video_test.c ${stream_writer}
     ../src/stream_video.c ../src/stream_video_profile.c
-    LINK xiaotai_at INCLUDE_ONLY xiaotai_mod_stream_video)
+    LINK xiaotai_at xiaotai_json INCLUDE_ONLY xiaotai_mod_stream_video)
 target_compile_definitions(mod_stream_video_no_ui PRIVATE SV_TEST_CASE=2 SV_TEST_UI=0)

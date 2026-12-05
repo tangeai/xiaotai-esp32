@@ -41,6 +41,7 @@ typedef struct {
     uint32_t disconnected, closed_media, received, active, attached_gen, resources;
     int last_state;
     xiaotai_err_t media_result, receive_result, listen_failure;
+    bool no_playback;
     bool external, capture, opus, pending, retiring;
     unsigned pending_cancelled, enabled_ext;
     char trace[512];
@@ -217,8 +218,9 @@ bool xiaotai_media_can_send(const xiaotai_media_format_t *format)
 
 bool xiaotai_media_can_receive(const xiaotai_media_format_t *format)
 {
+    if (format->encoding == XIAOTAI_CODEC_G711A) return !f.no_playback;
     CHECK(format->encoding == XIAOTAI_CODEC_OPUS && format->rate_hz == 16000);
-    return f.opus;
+    return !f.no_playback && f.opus;
 }
 
 xiaotai_err_t xiaotai_media_require(const xiaotai_media_requirement_t *need)
@@ -347,7 +349,7 @@ static void owner(void (*job)(void *ctx), void *ctx)
     drain();
 }
 
-static void setup(const xiaotai_stream_config_t *config, bool external, bool capture, bool opus,
+static void setup(const xiaotai_stream_config_t *config, bool external, bool capture, bool playback, bool opus,
                   bool ready, unsigned ext)
 {
     xiaotai_stream_reset();
@@ -355,6 +357,7 @@ static void setup(const xiaotai_stream_config_t *config, bool external, bool cap
     memset(&f, 0, sizeof(f));
     f.external = external;
     f.capture = capture;
+    f.no_playback = !playback;
     f.opus = opus;
     f.enabled_ext = ext;
     f.platform.generation = 50;
@@ -428,7 +431,7 @@ static void test_admission(void)
     CHECK(xiaotai_stream_configure(&(xiaotai_stream_config_t){.up_audio_stream = 16}) == XIAOTAI_ERR_INVALID_ARG);
     CHECK(xiaotai_stream_configure(&(xiaotai_stream_config_t){.down_audio_stream = 15}) == XIAOTAI_ERR_INVALID_ARG);
     CHECK(xiaotai_stream_configure(&(xiaotai_stream_config_t){.platform_idle = 3}) == XIAOTAI_ERR_INVALID_ARG);
-    setup(NULL, true, true, true, false, 0);
+    setup(NULL, true, true, true, true, false, 0);
     CHECK(f.mode == XIAOTAI_LINK_LISTEN_OFF && !f.mode_sets && !f.states);
     CHECK(status().closed == (XIAOTAI_STREAM_CLOSED_OFFLINE | XIAOTAI_STREAM_CLOSED_PROFILE));
     f.platform.phase = XIAOTAI_PLATFORM_ONLINE;
@@ -466,7 +469,7 @@ static void test_admission(void)
     for (int policy = 0; policy <= 2; ++policy) {
         for (int external = 0; external <= 1; ++external) {
             const xiaotai_stream_config_t config = {.platform_idle = policy, .admit_before_profile = true};
-            setup(&config, external != 0, true, false, true, 0);
+            setup(&config, external != 0, true, true, false, true, 0);
             f.platform.profile_ready = false;
             event(XIAOTAI_EVENT_PLATFORM_PROFILE, 0);
             CHECK(f.mode == XIAOTAI_LINK_LISTEN_OPEN);
@@ -508,7 +511,7 @@ static void run_preflight(void *unused)
 
 static void test_preflight(void)
 {
-    setup(NULL, false, true, false, true, 0);
+    setup(NULL, false, true, true, false, true, 0);
     CHECK(f.mode == XIAOTAI_LINK_LISTEN_OPEN && f.listener.admit_open(f.listener.handlers.ctx));
     /* A request becomes visible before any queued owner message. */
     f.platform.exchanges = 1;
@@ -606,7 +609,7 @@ static void verify_stop_backpressure(uint32_t generation)
 
 static void test_session(void)
 {
-    setup(NULL, true, true, true, true, 1);
+    setup(NULL, true, true, true, true, true, 1);
     const xiaotai_link_media_t *audio = &f.listener.profile.audio;
     CHECK(audio->send && audio->send_stream == 10 && audio->receive_stream == 14);
     CHECK(audio->receive_formats[0].codec == XIAOTAI_LINK_CODEC_G711A);
@@ -721,7 +724,7 @@ static void test_session(void)
     CHECK(f.closed_media == 55 && f.disconnected == 55 && !status().generation && f.mode == XIAOTAI_LINK_LISTEN_OFF);
     teardown();
 
-    setup(NULL, true, false, false, true, 0);
+    setup(NULL, true, false, true, false, true, 0);
     CHECK(!f.listener.profile.audio.send && f.listener.profile.audio.receive);
     CHECK(f.listener.profile.audio.receive_formats[1].codec == XIAOTAI_LINK_CODEC_NONE);
     open_link(1);
@@ -758,7 +761,7 @@ static void test_profile_case(void *ctx)
     OK(xiaotai_json_parse(text, length, tokens, 64, &count, &doc));
     const int audio[] = {custom ? 4 : 10, custom ? 7 : 14, 8000, 1};
     const char *names[] = {"up_audio_streamid", "down_audio_streamid", "audio_rate", "audio_channels",
-                          "up_audio_mt", "down_audio_mt", "up_video_mt", "down_video_mt", "no_video"};
+                          "up_audio_mt", "down_audio_mt"};
     for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
         CHECK(strstr(text, names[i]) && !strstr(strstr(text, names[i]) + strlen(names[i]), names[i]));
         if (i < 4) {
@@ -769,9 +772,7 @@ static void test_profile_case(void *ctx)
             CHECK(xiaotai_json_equals(&doc, xiaotai_json_at(&doc, xiaotai_json_get(&doc, 0, names[i]), 0), "alaw"));
         }
     }
-    bool no_video_value;
-    OK(xiaotai_json_bool(&doc, xiaotai_json_get(&doc, 0, "no_video"), &no_video_value));
-    CHECK(no_video_value == !spliced);
+    CHECK(xiaotai_json_get(&doc, 0, "no_video") < 0);
     if (spliced) {
         int64_t up, down, rotation;
         OK(xiaotai_json_int(&doc, xiaotai_json_get(&doc, 0, "up_video_streamid"), &up));
@@ -782,7 +783,7 @@ static void test_profile_case(void *ctx)
         CHECK(xiaotai_json_equals(&doc, xiaotai_json_find(&doc, 0, "down_video_mt[0]"), "mjpeg"));
     } else {
         CHECK(xiaotai_json_get(&doc, 0, "up_video_streamid") < 0 && xiaotai_json_get(&doc, 0, "down_video_streamid") < 0);
-        CHECK(xiaotai_json_find(&doc, 0, "up_video_mt[0]") < 0 && xiaotai_json_find(&doc, 0, "down_video_mt[0]") < 0);
+        CHECK(xiaotai_json_get(&doc, 0, "up_video_mt") < 0 && xiaotai_json_get(&doc, 0, "down_video_mt") < 0);
     }
     CHECK(f.part_calls == (has_record ? 1U : 0U));
     CHECK(stats().profile_overflows == (has_record && !spliced ? 1U : 0U));
@@ -792,7 +793,7 @@ static void test_profile_case(void *ctx)
         const int reduced = f.profile(text, 200, f.profile_ctx);
         CHECK(reduced > 0);
         text[reduced] = '\0';
-        CHECK(strstr(text, "\"no_video\":true") && !strstr(text, "up_video_streamid"));
+        CHECK(!strstr(text, "up_video_mt") && !strstr(text, "up_video_streamid"));
     }
 }
 
@@ -802,10 +803,23 @@ static void test_profile(void)
         const xiaotai_stream_config_t config = {
             .up_audio_stream = 4, .down_audio_stream = 7, .up_video_stream = 5, .down_video_stream = 8,
         };
-        setup(i == 7 ? &config : NULL, true, true, false, true, i);
+        setup(i == 7 ? &config : NULL, true, true, true, false, true, i);
         owner(test_profile_case, NULL);
         teardown();
     }
+}
+
+static void check_directional_audio_profile(void *ctx)
+{
+    (void)ctx;
+    char text[192];
+    const int length = f.profile(text, sizeof(text), f.profile_ctx);
+    CHECK(length > 0);
+    xiaotai_json_token_t tokens[32];
+    xiaotai_json_doc_t doc;
+    OK(xiaotai_json_parse(text, length, tokens, 32, NULL, &doc));
+    CHECK((xiaotai_json_get(&doc, 0, "up_audio_mt") >= 0) == f.capture);
+    CHECK((xiaotai_json_get(&doc, 0, "down_audio_mt") >= 0) == !f.no_playback);
 }
 
 static void test_receive_policy(void)
@@ -813,7 +827,7 @@ static void test_receive_policy(void)
     const xiaotai_stream_config_t pcma_only = {.receive_pcma_only = true};
     for (unsigned i = 0; i < 4U; ++i) {
         const bool restricted = (i & 1U) != 0, decoder = (i & 2U) != 0;
-        setup(restricted ? &pcma_only : NULL, true, true, decoder, true, 0);
+        setup(restricted ? &pcma_only : NULL, true, true, true, decoder, true, 0);
         const xiaotai_link_media_t *audio = &f.listener.profile.audio;
         CHECK(audio->receive && audio->receive_request && audio->receive_stream == 14U);
         CHECK(audio->receive_formats[0].codec == XIAOTAI_LINK_CODEC_G711A &&
@@ -822,6 +836,16 @@ static void test_receive_policy(void)
         CHECK(audio->send && audio->send_stream == 10U && audio->send_format.codec == XIAOTAI_LINK_CODEC_G711A &&
               audio->send_format.rate_hz == 8000U && audio->send_format.channels == 1U);
         owner(test_profile_case, NULL);
+        teardown();
+    }
+    for (unsigned i = 0; i < 2; ++i) {
+        setup(NULL, true, i == 0, i == 1, false, true, 0);
+        owner(check_directional_audio_profile, NULL);
+        open_link(1);
+        CHECK((f.media.uplink.rate_hz != 0) == (i == 0));
+        CHECK((f.media.downlink.rate_hz != 0) == (i == 1));
+        OK(xiaotai_stream_stop(1));
+        drain();
         teardown();
     }
 }
@@ -845,7 +869,7 @@ static void release_hold(void *ctx) { xiaotai_stream_release((uint32_t)(uintptr_
 
 static void test_hold(void)
 {
-    setup(NULL, true, true, false, true, 0);
+    setup(NULL, true, true, true, false, true, 0);
     open_link(55);
     owner(take_holds, NULL);
     CHECK(f.mode == XIAOTAI_LINK_LISTEN_OFF && f.pending_cancelled == 1);

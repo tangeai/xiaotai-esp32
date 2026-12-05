@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "xiaotai/json.h"
 #include "xiaotai/platform.h"
 
 static int overflow(void)
@@ -15,24 +16,44 @@ static int overflow(void)
 static int write_profile(char *out, size_t capacity, void *ctx)
 {
     (void)ctx;
-    if (!capacity) return overflow();
+    if (!out || !capacity) return overflow();
     const xiaotai_stream_config_t *config = stream_config();
     /* Compose in bounded local storage so the platform may give an
      * exact-sized output (the scene does not include a terminator). */
-    char audio[160];
-    const int n = snprintf(audio, sizeof(audio),
-                           "{\"up_audio_streamid\":%u,\"down_audio_streamid\":%u,"
-                           "\"up_audio_mt\":[\"alaw\"],\"down_audio_mt\":[\"alaw\"],"
-                           "\"audio_rate\":8000,\"audio_channels\":1",
-                           (unsigned)config->up_audio_stream, (unsigned)config->down_audio_stream);
-    if (n < 0 || (size_t)n >= sizeof(audio) || (size_t)n > capacity) return overflow();
-    memcpy(out, audio, (size_t)n);
-    size_t length = (size_t)n;
-    const char empty[] = ",\"up_video_mt\":[],\"down_video_mt\":[],\"no_video\":true}";
+    char audio[192];
+    const xiaotai_link_media_t *media = stream_audio();
+    xiaotai_json_writer_t json;
+    xiaotai_json_writer_init(&json, audio, sizeof(audio));
+    xiaotai_json_object_begin(&json, NULL);
+    if (media->send) {
+        xiaotai_json_put_int(&json, "up_audio_streamid", media->send_stream);
+        xiaotai_json_array_begin(&json, "up_audio_mt");
+        xiaotai_json_put_string(&json, NULL, "alaw");
+        xiaotai_json_array_end(&json);
+    }
+    if (media->receive) {
+        xiaotai_json_put_int(&json, "down_audio_streamid", media->receive_stream);
+        xiaotai_json_array_begin(&json, "down_audio_mt");
+        for (size_t i = 0; i < XIAOTAI_LINK_RECEIVE_FORMATS; ++i) {
+            const xiaotai_link_codec_t codec = media->receive_formats[i].codec;
+            if (codec == XIAOTAI_LINK_CODEC_G711A) xiaotai_json_put_string(&json, NULL, "alaw");
+            if (codec == XIAOTAI_LINK_CODEC_OPUS) xiaotai_json_put_string(&json, NULL, "opus");
+        }
+        xiaotai_json_array_end(&json);
+    }
+    if (media->send || media->receive) {
+        xiaotai_json_put_int(&json, "audio_rate", media->send ? media->send_format.rate_hz :
+                                                        media->receive_formats[0].rate_hz);
+        xiaotai_json_put_int(&json, "audio_channels", 1);
+    }
+    xiaotai_json_object_end(&json);
+    size_t length;
+    if (xiaotai_json_writer_end(&json, &length) != XIAOTAI_OK || length > capacity) return overflow();
+    memcpy(out, audio, --length);
     if (stream_has_video()) {
         char suffix[80];
         const int m = snprintf(suffix, sizeof(suffix),
-                               ",\"up_video_streamid\":%u,\"down_video_streamid\":%u,\"no_video\":false}",
+                               ",\"up_video_streamid\":%u,\"down_video_streamid\":%u}",
                                (unsigned)config->up_video_stream, (unsigned)config->down_video_stream);
         if (m < 0 || (size_t)m >= sizeof(suffix)) return overflow();
         if ((size_t)m < capacity - length &&
@@ -41,13 +62,10 @@ static int write_profile(char *out, size_t capacity, void *ctx)
             memcpy(out + length, suffix, (size_t)m);
             return (int)(length + (size_t)m);
         }
-        if (sizeof(empty) - 1U > capacity - length) return overflow();
         stream_profile_overflow();
-    } else if (sizeof(empty) - 1U > capacity - length) {
-        return overflow();
     }
-    memcpy(out + length, empty, sizeof(empty) - 1U);
-    return (int)(length + sizeof(empty) - 1U);
+    out[length++] = '}';
+    return (int)length;
 }
 
 xiaotai_err_t stream_profile_register(void)

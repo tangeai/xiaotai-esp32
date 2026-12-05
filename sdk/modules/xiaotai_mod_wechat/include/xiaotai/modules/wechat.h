@@ -218,11 +218,9 @@ typedef struct {
      * a dialled call still preempts them. NULL-terminated, at most
      * XIAOTAI_WECHAT_BUSY_DURING_MAX names, static storage. NULL: none. */
     const char *const *incoming_busy_during;
-    /* true: a room's type is not checked; every announced room is taken as a
-     * voice call (or as a video call where video is contributed). Default
-     * false: a type that is neither voice nor video is refused
-     * (reasons.unsupported); a video room rings as a voice call where no
-     * video is contributed. */
+    /* Accept legacy signals with an unrecognized room type as voice.
+     * Explicit voice and video room types always select the media mode.
+     * The default refuses unrecognized types (reasons.unsupported). */
     bool ignore_room_type;
     /* true: reasons as given. Default false: the numbers
      * XIAOTAI_WECHAT_REASONS_DEFAULT lists. */
@@ -428,8 +426,8 @@ xiaotai_err_t xiaotai_wechat_set_muted(uint32_t session, bool muted);
  *     are counted.
  *   - scene parts (XIAOTAI_PLATFORM_SLOT_SCENE, xiaotai/platform.h): their
  *     members are written into the scene after the module's own screen and
- *     audio members, and the scene then says "no_video":false. A part that
- *     does not fit makes the module report the scene without video (counted).
+ *     audio members. Unsupported directions are omitted. A part that does
+ *     not fit makes the module omit video capabilities (counted).
  * Contributions are read from start() on. Without a link video part an
  * announced video call rings and is answered as a voice call
  * (XIAOTAI_WECHAT_VIDEO_OFFERED) and an announcement without a media type is

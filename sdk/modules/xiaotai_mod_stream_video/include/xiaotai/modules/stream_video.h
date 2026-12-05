@@ -178,8 +178,8 @@ void xiaotai_stream_video_stats(xiaotai_stream_video_stats_t *stats);
  * transport, fills its two contribution records (static storage: the link's
  * video part with send, send_format, peer_streams REFUSE, receive,
  * receive_request and one receive format; the scene part's writer, which
- * writes the codecs, rotation, mirrors, aspect ratio and fit, never the
- * stream numbers or "no_video": those are the stream module's) and
+ * writes the supported codecs, rotation, mirrors, aspect ratio and fit,
+ * with stream numbers supplied by the host) and
  * attaches to the stream activity with them, registers the intent and the
  * diagnostics section "stream_video" and subscribes to the video engine's
  * events. On a device where neither direction can be offered it declares and

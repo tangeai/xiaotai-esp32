@@ -34,7 +34,7 @@ static struct {
     xiaotai_wechat_config_t cfg;
     xiaotai_wechat_status_t status;
     char peer_id[XIAOTAI_WECHAT_PEER_ID_MAX];   /* xiaotai_wechat_peer_id() */
-    const xiaotai_media_format_t *format;
+    const xiaotai_media_format_t *uplink, *downlink;
     const xiaotai_link_media_t *video;
     wx_room_t *room;
     size_t token_capacity;
@@ -48,7 +48,7 @@ static struct {
 
 static xiaotai_wechat_end_t peer_end(int32_t reason);
 
-const xiaotai_media_format_t *wx_audio_format(void) { return s.format; }
+const xiaotai_media_format_t *wx_audio_format(bool uplink) { return uplink ? s.uplink : s.downlink; }
 const xiaotai_wechat_config_t *wx_config(void) { return &s.cfg; }
 int wx_contact_kind(void) { return s.contact_kind; }
 
@@ -376,16 +376,17 @@ static void answered(uint32_t generation)
 {
     if (!s.open || s.stage != ANSWER) return;
     const xiaotai_media_session_t audio = {
-        .generation = generation, .uplink = *s.format, .downlink = *s.format, .duplex = true,
+        .generation = generation, .uplink = s.uplink ? *s.uplink : (xiaotai_media_format_t){0},
+        .downlink = s.downlink ? *s.downlink : (xiaotai_media_format_t){0}, .duplex = true,
         .sink = xiaotai_link_audio_sink(), .latency = s.cfg.latency, .event = media_event,
         .flags = s.cfg.uplink_noise_gate ? XIAOTAI_MEDIA_GATE_IDLE_NOISE : 0,
     };
-    xiaotai_err_t err = xiaotai_media_set_mic_muted(s.status.muted);
-    if (err == XIAOTAI_OK) err = xiaotai_media_open(&audio);
+    xiaotai_err_t err = s.uplink ? xiaotai_media_set_mic_muted(s.status.muted) : XIAOTAI_OK;
+    if (err == XIAOTAI_OK && (s.uplink || s.downlink)) err = xiaotai_media_open(&audio);
     if (err != XIAOTAI_OK) { fail(XIAOTAI_WECHAT_END_AUDIO, err); return; }
-    s.media = generation;
-    err = xiaotai_link_receive(generation, XIAOTAI_LINK_AUDIO, NULL, NULL);
-    if (err == XIAOTAI_OK) err = xiaotai_link_permit(generation, XIAOTAI_LINK_AUDIO, true);
+    if (s.uplink || s.downlink) s.media = generation;
+    if (s.downlink) err = xiaotai_link_receive(generation, XIAOTAI_LINK_AUDIO, NULL, NULL);
+    if (err == XIAOTAI_OK && s.uplink) err = xiaotai_link_permit(generation, XIAOTAI_LINK_AUDIO, true);
     if (err != XIAOTAI_OK) { fail(XIAOTAI_WECHAT_END_NETWORK, err); return; }
     cancel_timer();
     s.status.state = XIAOTAI_WECHAT_ACTIVE;
@@ -475,7 +476,7 @@ static void peer_subscribed(void *ctx, uint32_t generation, xiaotai_link_media_k
 {
     (void)ctx;
     (void)stream;
-    if (generation && generation == s.status.link && kind == XIAOTAI_LINK_AUDIO &&
+    if (generation && generation == s.status.link && kind == XIAOTAI_LINK_AUDIO && s.uplink &&
         s.cfg.uplink_policy == XIAOTAI_LINK_PEER_STREAM_FOLLOW && s.status.state == XIAOTAI_WECHAT_ACTIVE) {
         const xiaotai_err_t err = xiaotai_link_permit(generation, XIAOTAI_LINK_AUDIO, subscribed);
         if (err != XIAOTAI_OK) fail(XIAOTAI_WECHAT_END_NETWORK, err);
@@ -490,16 +491,19 @@ static xiaotai_err_t connect(void)
     xiaotai_err_t err = deadline(OPEN, s.cfg.connect_timeout_ms);
     if (err != XIAOTAI_OK) { fail(XIAOTAI_WECHAT_END_NETWORK, err); return err; }
     s.status.state = XIAOTAI_WECHAT_CONNECTING;
-    const xiaotai_link_format_t format = {s.format->encoding, s.format->rate_hz, s.format->channels};
+    const xiaotai_link_format_t up = s.uplink ?
+        (xiaotai_link_format_t){s.uplink->encoding, s.uplink->rate_hz, s.uplink->channels} : (xiaotai_link_format_t){0};
+    const xiaotai_link_format_t down = s.downlink ?
+        (xiaotai_link_format_t){s.downlink->encoding, s.downlink->rate_hz, s.downlink->channels} : (xiaotai_link_format_t){0};
     xiaotai_link_request_t request = {
         .kind = XIAOTAI_LINK_WHIP, .peer = s.room->peer, .token = s.room->token,
         .timeout_ms = s.cfg.connect_timeout_ms,
         .profile = {
-            .audio = {.send = true, .send_stream = s.cfg.custom_uplink_stream ? s.cfg.uplink_stream : 10,
-                      .peer_streams = s.cfg.uplink_policy, .send_format = format, .receive = true,
+            .audio = {.send = s.uplink != NULL, .send_stream = s.cfg.custom_uplink_stream ? s.cfg.uplink_stream : 10,
+                      .peer_streams = s.cfg.uplink_policy, .send_format = up, .receive = s.downlink != NULL,
                       .receive_stream = s.cfg.custom_downlink_stream ? (uint8_t)s.cfg.downlink_stream :
                                                                        XIAOTAI_LINK_STREAM_ANY,
-                      .receive_formats = {format}},
+                      .receive_formats = {down}},
             .command_max_bytes = WX_COMMAND_BYTES, .command_pool_bytes = WX_COMMAND_POOL_BYTES,
         },
     };
@@ -533,14 +537,13 @@ static void announce(const wx_room_t *room, wx_room_t **owned)
     }
     uint8_t reason = s.cfg.reasons.busy;
     bool video = room->type == WX_TYPE_VIDEO || (room->type == WX_TYPE_UNSET && s.video);
-    if (s.cfg.ignore_room_type) video = s.video != NULL;
     /* Nothing here to show or send a picture with: it rings as a voice call. */
     const bool offered = video && !s.video;
     if (offered) video = false;
     if (!s.status.ready) {
         reason = s.cfg.reasons.not_ready;
         if (reason == XIAOTAI_WECHAT_REASON_NONE) xiaotai_platform_profile_refresh();
-    } else if (!s.format || (!s.cfg.ignore_room_type && room->type == WX_TYPE_OTHER)) {
+    } else if ((!s.uplink && !s.downlink && !video) || (!s.cfg.ignore_room_type && room->type == WX_TYPE_OTHER)) {
         reason = s.cfg.reasons.unsupported;
     } else if (s.status.session || s.status.releasing || blocked) {
         if (s.status.session && s.status.outgoing && s.status.state != XIAOTAI_WECHAT_ACTIVE)
@@ -572,11 +575,23 @@ static void join(const wx_room_t *room, wx_room_t **owned)
 {
     if (!valid_room(room) || s.stage != ROOM) { ++s.status.stale_calls; return; }
     if (s.has_room) return; /* One queued link submission per outgoing call. */
+    uint32_t flags = s.status.flags;
+    if (room->type != WX_TYPE_UNSET) {
+        flags &= ~(XIAOTAI_WECHAT_VIDEO | XIAOTAI_WECHAT_VIDEO_OFFERED);
+        if (room->type == WX_TYPE_VIDEO) flags |= s.video ? XIAOTAI_WECHAT_VIDEO : XIAOTAI_WECHAT_VIDEO_OFFERED;
+    }
+    if ((room->type == WX_TYPE_OTHER && !s.cfg.ignore_room_type) ||
+        (!s.uplink && !s.downlink && !(flags & XIAOTAI_WECHAT_VIDEO))) {
+        if (s.cfg.reasons.unsupported != XIAOTAI_WECHAT_REASON_NONE) wx_refuse(room, s.cfg.reasons.unsupported, false);
+        fail(XIAOTAI_WECHAT_END_FAILED, XIAOTAI_ERR_NOT_SUPPORTED);
+        return;
+    }
     if (!keep_room(room, owned)) {
         if (s.cfg.reasons.failed != XIAOTAI_WECHAT_REASON_NONE) wx_refuse(room, s.cfg.reasons.failed, false);
         fail(XIAOTAI_WECHAT_END_NO_MEMORY, XIAOTAI_ERR_NO_MEM);
         return;
     }
+    s.status.flags = flags;
     const xiaotai_err_t err = xiaotai_run(connect_later, (void *)(uintptr_t)s.status.session);
     if (err != XIAOTAI_OK) fail(XIAOTAI_WECHAT_END_NETWORK, err);
 }
@@ -683,7 +698,8 @@ static xiaotai_err_t dial(const xiaotai_contact_t *contact, uint32_t flags, uint
 {
     if (contact->kind != s.contact_kind || (s.cfg.require_app_id && !contact->extra[0][0]))
         return XIAOTAI_ERR_NOT_FOUND;
-    if (!s.format || ((flags & XIAOTAI_WECHAT_VIDEO) && !s.video)) return XIAOTAI_ERR_NOT_SUPPORTED;
+    if ((flags & XIAOTAI_WECHAT_VIDEO) ? !s.video : (!s.uplink && !s.downlink))
+        return XIAOTAI_ERR_NOT_SUPPORTED;
     xiaotai_platform_status_t platform;
     xiaotai_platform_status(&platform);
     if (platform.phase != XIAOTAI_PLATFORM_ONLINE || xiaotai_transport_state() != XIAOTAI_TRANSPORT_ONLINE)
@@ -798,7 +814,7 @@ xiaotai_err_t xiaotai_wechat_set_muted(uint32_t session, bool muted)
 {
     if (!current(session)) return XIAOTAI_ERR_INVALID_STATE;
     muted = muted || saved_mute();
-    const xiaotai_err_t err = s.media ? xiaotai_media_set_mic_muted(muted) : XIAOTAI_OK;
+    const xiaotai_err_t err = s.media && s.uplink ? xiaotai_media_set_mic_muted(muted) : XIAOTAI_OK;
     if (err == XIAOTAI_OK && s.status.muted != muted) {
         s.status.muted = muted;
         state_changed();
@@ -952,11 +968,12 @@ xiaotai_err_t xiaotai_module_wechat_init(void)
 
 void xiaotai_module_wechat_start(void)
 {
-    s.format = wx_profile_audio();
+    wx_profile_audio(&s.uplink, &s.downlink);
     const void *video = NULL;
     const size_t count = xiaotai_activity_contributions(XIAOTAI_WECHAT_ACTIVITY, XIAOTAI_LINK_SLOT_VIDEO,
                                                          XIAOTAI_WECHAT_SCENE, &video, 1);
-    if (count) s.video = video;
+    const xiaotai_link_media_t *part = video;
+    if (part && (part->send || part->receive)) s.video = part;
     if (count > 1) s.extra_video += (uint32_t)(count - 1);
     if (xiaotai_mem_has_external()) {
         s.room = xiaotai_mem_alloc(XIAOTAI_MEM_BULK, sizeof(*s.room));
