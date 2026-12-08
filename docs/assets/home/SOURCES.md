@@ -6,6 +6,7 @@
 | [lckfb-s3-device-front.webp](lckfb-s3-device-front.webp) | 立创实战派 S3 运行小钛的实拍，项目维护者拍摄 |
 | [waveshare-p4-device-front.webp](waveshare-p4-device-front.webp) | 微雪 P4 运行小钛的实拍，项目维护者拍摄 |
 | [m5stack-cores3-lite-device-front.webp](m5stack-cores3-lite-device-front.webp) | M5Stack CoreS3-Lite 的照片，取自 [tangeai/xiaotai](https://github.com/tangeai/xiaotai) 仓库的 `docs/images/boards/` |
+| [social-preview.jpg](social-preview.jpg) | GitHub 仓库的社交预览图（分享链接时显示），1280 × 640。用本目录的两张实拍图和仓库里的思源黑体、Inter 字体合成 |
 
 其他图片各有说明：
 

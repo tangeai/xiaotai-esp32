@@ -53,6 +53,9 @@ LEVELS = {
 CHIP_IDS = {"esp32": 0x00, "esp32s2": 0x02, "esp32c3": 0x05, "esp32s3": 0x09, "esp32c2": 0x0C,
             "esp32c6": 0x0D, "esp32h2": 0x10, "esp32p4": 0x12, "esp32c61": 0x14, "esp32c5": 0x17,
             "esp32s31": 0x20}
+RELEASES = "https://github.com/tangeai/xiaotai-esp32/releases"
+WEB_FLASHER = "https://xiaotai.chat/web-flasher/"
+
 # High nibble of image header byte 3, as esptool writes it for these chips.
 FLASH_SIZE_CODES = {"1MB": 0, "2MB": 1, "4MB": 2, "8MB": 3, "16MB": 4, "32MB": 5, "64MB": 6, "128MB": 7}
 # esp_image_header_t (24 bytes) up to max_chip_rev_full.
@@ -397,13 +400,24 @@ def erase_note(product):
             else "不覆盖 `nvs`，但会覆盖镜像范围内的其他数据")
 
 
+def prerelease(version):
+    return version.partition("-")[2].startswith("rc.")
+
+
+def download_url(version, name):
+    return f"{RELEASES}/download/v{version}/{name}"
+
+
 def flashing_guide(manifest):
+    web = ("不想装 Python 的话，最省事的是用 Chrome 或 Edge 打开小钛网页烧录工具 "
+           f"{WEB_FLASHER} ，选开发板和版本直接写入；也可以用乐鑫的网页烧录工具 esptool-js。"
+           if not prerelease(manifest["version"]) else
+           "不想装 Python 的话，用 Chrome 或 Edge 打开乐鑫的网页烧录工具 esptool-js。")
     out = [f"# 小钛 v{manifest['version']} 烧录说明", "",
            "## 先看这一条", "",
            "每块开发板一个完整镜像，文件名是 `v<版本>_<开发板>_merged.bin`。"
            "从 `0x0` 开始写，会清掉配网和绑定，写完要重新配网、重新绑定。", "",
-           "不想装 Python 的话，用 Chrome 或 Edge 打开乐鑫的网页烧录工具 esptool-js，"
-           "步骤见仓库里的 `docs/快速开始.md`（“烧录”一节）。下面是命令行的做法。", "",
+           web + "步骤见仓库里的 `docs/快速开始.md`（“烧录”一节）。下面是命令行的做法。", "",
            "## 准备", "",
            "1. 安装 esptool：`pip install -U esptool`。下面的命令是 esptool 5 的写法；esptool 4 把 `write-flash` 写成 `write_flash`，也不认识 ESP32-S31。",
            "2. 用 USB 线把板子接到电脑，找到串口：Windows 是 `COM3` 这样的名字，Linux 是 `/dev/ttyACM0` 或 `/dev/ttyUSB0`，macOS 是 `/dev/cu.usbmodem…`。",
@@ -435,23 +449,36 @@ def notes_name(version):
 
 
 def release_notes(manifest, changes):
-    out = [f"# 小钛 v{manifest['version']}", ""]
-    base, _, pre = manifest["version"].partition("-")
-    if pre.startswith("rc."):
+    version = manifest["version"]
+    out = [f"# 小钛 v{version}", ""]
+    base = version.partition("-")[0]
+    if prerelease(version):
         out += [f"这是 v{base} 的预发布版本，供测试使用。测试通过后，用同一份代码发布正式版 v{base}。", ""]
     out += [changes, "", "## 固件", ""]
-    out += ["下面每块开发板一份固件。按型号选，型号不同的板不能互用。", "",
+    out += ["下面每块开发板一份固件。按型号选，型号不同的板不能互用。点文件名直接下载。", ""]
+    if not prerelease(version):
+        out += [f"也可以不下载文件：用 Chrome 或 Edge 打开[小钛网页烧录工具]({WEB_FLASHER})，连上开发板，选这块板和版本直接烧录。", ""]
+    out += [
             "| 开发板 | 型号 | 芯片 | ESP-IDF | 完整镜像 | 大小 |",
             "| --- | --- | --- | --- | --- | --- |"]
     for product in manifest["products"]:
         merged_file = product["files"]["merged"]
         out.append(f"| {product['model']} | {product['board_model']} | {product['target']} | "
                    f"{product['idf']['version'] or product['idf']['line']} | "
-                   f"`{merged_file['name']}` | "
+                   f"[`{merged_file['name']}`]({download_url(version, merged_file['name'])}) | "
                    f"{merged_file['bytes'] / 1048576:.1f} MB |")
     out += ["", "完整镜像从 `0x0` 写入，会清掉配网和绑定，烧录方法和注意事项见 "
             f"`{guide_name(manifest['version'])}`（烧录说明），文件校验和见 `SHA256SUMS.txt`。",
-            f"源码提交 `{manifest['source']['commit']}`。", ""]
+            f"源码提交 `{manifest['source']['commit']}`。", "",
+            "## English", ""]
+    if prerelease(version):
+        out += [f"This is a pre-release of v{base} for testing.", ""]
+    out += [f"XiaoTai v{version} ships one full firmware image per board, listed above; click a file name to download it. "
+            "Write the image from offset `0x0`; this erases saved Wi-Fi and binding. "
+            + ("Flash it in Chrome or Edge with the "
+               f"[XiaoTai Web Flasher]({WEB_FLASHER}), or with esptool as described in "
+               if not prerelease(version) else "Flash it with esptool-js or esptool as described in ")
+            + f"`{guide_name(version)}`. The changes are described in Chinese above.", ""]
     return "\n".join(out)
 
 

@@ -54,4 +54,6 @@
 | 要改功能、接自己的板子 | 第一次编译 → 架构总览 → 开发指南 → 新板接入 |
 | 想看设计思路 | 架构总览 → SDK 架构 → 用 AI 助手开发 |
 
+参与项目：[参与开发](../CONTRIBUTING.md) · [行为准则](../CODE_OF_CONDUCT.md) · [安全说明](../SECURITY.md) · [GitHub Discussions](https://github.com/tangeai/xiaotai-esp32/discussions)（提问、晒板、讨论适配新板）。
+
 配图的来源和重新生成的方法见 [架构图说明](assets/architecture/配图说明.md) 和 [界面截图说明](assets/screens/README.md)。
