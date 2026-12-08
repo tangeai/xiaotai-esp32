@@ -121,7 +121,7 @@ python .claude/skills/xiaotai-port/scripts/port_inventory.py --line 6.1 --target
 4. **构建入口里按线写的分支**（盘点会列出）：现在主要是 5.5 线的特例：重补官方包要的加密配置、组件管理器 2.x 的版本要求、产物别名 `xiaotai.bin`、esptool 4 的 `image_info` 写法，以及按组件管理器大版本决定锁里路径的读法。新线比现有线都新时，这些通常走非 5.5 的那边，但要逐个确认。能按能力判断的（组件管理器版本、esptool 版本、契约字段）改成按能力，不要再复制一个只为新线的分支。
 5. **代码里的版本分支**（盘点会列出）：IDF 改了接口的地方按版本窗口处理（例如 LVGL 的 DPI 刷新回调名、CSI 相机从 IDF 6 起依赖的 DMA 组件改名为 `esp_driver_dma`），放在端口层或零件的 `esp-idf/` 目录下。钉死某个补丁版的策略（例如只对审过的那份 TiRTC 二进制启用的空闲栈策略）在新线上不生效，走普通路径，这是有意的。Kconfig 里写着“每条线核对一次”的默认值（例如 P4 唤醒用的便携 FFT），在新线上台架验证后再决定。主机测试里的 IDF 桩（`sdk/xiaotai_ui/test/idf_stubs/esp_idf_version.h`）按需加新版本。
 6. **审过源码才放行**：按第 2 节的做法逐个过，按线记录的哈希加新键。
-7. **依赖锁**：只解析、不编译，生成每款产品在新线的锁。审间接依赖的差异：新出现的组件、版本跳变、内容哈希变化。共享组件保持和现有线同一版本，除非新 IDF 不支持。原生构建发现锁和解析结果不一致时会停下，报出两份文件的路径，不会自动更新锁；审过差异，再把解析出的锁放进 `profiles/dependency-locks/idf<线>/`。变体锁的离线解析写法见 `docs/开发指南.md` 代码约定里讲更新依赖的那一条。
+7. **依赖锁**：只解析、不编译，生成每款产品在新线的锁。审间接依赖的差异：新出现的组件、版本跳变、内容哈希变化。共享组件保持和现有线同一版本，除非新 IDF 不支持。原生构建发现锁和解析结果不一致时会停下，报出两份文件的路径，不会自动更新锁；审过差异，再把解析出的锁放进 `profiles/dependency-locks/idf<线>/`，运行 `python scripts/dependency_lock_inputs.py --write` 记下它对应的清单。变体锁的离线解析写法见 `docs/开发指南.md` 代码约定里讲更新依赖的那一条。
    - 具体做法：把上一条线的锁复制到 `idf<线>/` 当种子，`python scripts/build.py <板> --idf <线> --resolve-only`；它报出的差异审过以后，把解析出的锁（报错里给的路径）复制回去，再跑一次 `--resolve-only`，应当一致。
    - 正常的差异：`idf` 的版本；用了本地组件的产品（档案里有 `vendor_hashes`）`manifest_hash` 每条线本来就不同，比较锁时也不看它；组件管理器大版本不同的线，锁文件格式版本不同。组件的版本和内容哈希一个都不该变。
 8. **测试和工具**：`tests/test_native_build_entry.py`、`tests/test_dependency_lock_gate.py`、`tests/test_change_impact.py`、`tests/host_components.py`、`tests/verify_build.py` 里有按线列举的地方，一起补上。测试里拿新线的版本号当“不存在的线”或“没登记的 IDF 版本”做例子的地方（`grep -rn '"<线>"\|<线>\.0' tests`），换成真不存在的版本号。

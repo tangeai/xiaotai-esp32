@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import dependency_lock_inputs as inputs
 import host_components as hc
 import xiaotai_build as build
 import xiaotai_build_native as native
@@ -342,6 +343,40 @@ class DependencyLockGate(unittest.TestCase):
         if stage == "replace":
             self.assertFalse((out / "build-inputs.json").exists())
         self.assertFalse((out / ".xiaotai-build.lock").exists())
+
+
+class LockManifestInputs(unittest.TestCase):
+    """A lock whose manifests changed is solved again by a clean build; catch that here."""
+    lock = "profiles/dependency-locks/xiaotai-szpi-s3-native.lock"
+    manifest = "sdk/xiaotai_media/idf_component.yml"
+
+    def test_every_lock_was_solved_from_the_manifests_in_the_tree(self):
+        self.assertEqual(inputs.check(ROOT), [])
+
+    def test_manifest_edit_without_a_lock_refresh_is_reported_and_not_recorded(self):
+        current = inputs.expected(ROOT)
+        self.assertIn(self.manifest, current[self.lock])
+        edited = copy.deepcopy(current)
+        edited[self.lock][self.manifest] = "0" * 64
+        with patch.object(inputs, "expected", return_value=edited):
+            problems = inputs.check(ROOT)
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn(f"{self.lock} was solved from other manifests (changed {self.manifest})", problems[0])
+            with tempfile.TemporaryDirectory() as directory:
+                record = Path(directory) / "manifest-inputs.json"
+                record.write_bytes((ROOT / inputs.RECORD).read_bytes())
+                with patch.object(inputs, "RECORD", record), \
+                        self.assertRaisesRegex(ValueError, "still carries the manifest_hash"):
+                    inputs.write(ROOT)
+                self.assertEqual(record.read_bytes(), (ROOT / inputs.RECORD).read_bytes())
+
+    def test_comments_do_not_count_but_content_and_order_do(self):
+        yaml = build.load_yaml()
+        plain = yaml.safe_load("dependencies:\n  a/b: ==1.0\n  c/d: ==2.0\n")
+        self.assertEqual(inputs.digest(plain), inputs.digest(yaml.safe_load(
+            "# why\ndependencies:\n  a/b: '==1.0'   # pinned\n  c/d: ==2.0\n")))
+        self.assertNotEqual(inputs.digest(plain), inputs.digest(yaml.safe_load(
+            "dependencies:\n  c/d: ==2.0\n  a/b: ==1.0\n")))
 
 
 class HostIdfSelectionTest(unittest.TestCase):

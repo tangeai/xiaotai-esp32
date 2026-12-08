@@ -109,6 +109,25 @@ class NativeBuildEntryTest(unittest.TestCase):
         self.assertEqual(native.resolved_lock_path(out, {"vendor_hashes": {"some/vendor": "pinned"}}),
                          out / "dependencies.lock")
 
+    def test_main_manifest_names_vendor_components_the_same_in_every_checkout(self):
+        # The resolver's manifest_hash covers override_path: a machine path would make
+        # the committed lock stale in every other checkout and force a fresh solve.
+        texts = []
+        with TemporaryDirectory() as directory:
+            for checkout in ("one", "two/deeper"):
+                root = Path(directory) / checkout
+                vendor = root / "vendor/esp32p4/espressif__esp_video"
+                main = root / "build/product/sdk-firmware/project/main"
+                vendor.mkdir(parents=True)
+                main.mkdir(parents=True)
+                source = root / "product-native.yml"
+                source.write_text("dependencies:\n  espressif/esp_video:\n    version: ==2.5.0\n", encoding="utf-8")
+                native.write_component_manifest(source, main / "idf_component.yml",
+                                                {"espressif/esp_video": vendor.resolve()})
+                texts.append((main / "idf_component.yml").read_text(encoding="utf-8"))
+        self.assertEqual(texts[0], texts[1])
+        self.assertIn("override_path: ../../../../../vendor/esp32p4/espressif__esp_video\n", texts[0])
+
     @unittest.skipUnless(product_scope.has_product(product_scope.XMINI), product_scope.ABSENT)
     def test_xmini_sdk_uses_pinned_60(self):
         args = (XMINI, "--entry", "sdk", "--dry-run")

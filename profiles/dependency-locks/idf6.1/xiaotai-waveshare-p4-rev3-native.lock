@@ -99,7 +99,7 @@ dependencies:
       require: private
       version: '*'
     source:
-      registry_url: https://components.espressif.com
+      registry_url: https://components.espressif.com/
       type: service
     targets:
     - esp32
@@ -429,6 +429,7 @@ dependencies:
       type: service
     version: 9.5.0
 direct_dependencies:
+- espressif/esp-dl
 - espressif/esp-dsp
 - espressif/esp-nn
 - espressif/esp-sr
@@ -444,6 +445,6 @@ direct_dependencies:
 - espressif/esp_wifi_remote
 - espressif/mqtt
 - lvgl/lvgl
-manifest_hash: 81c5e56759212eb9134b6b6bb9ed6afb9ca8d9bfe75107807903421929044aa6
+manifest_hash: 487a9db282c6f267f2b7268ace979a666a42e2985c04a714d35b0d3f1dc85bc5
 target: esp32p4
 version: 3.0.0
