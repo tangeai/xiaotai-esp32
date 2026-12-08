@@ -16,6 +16,7 @@ from flash_layout import flash_layout  # noqa: E402
 import package_release as release  # noqa: E402
 
 PRODUCT = "xiaotai-demo-c3"
+URL = "https://github.com/tangeai/xiaotai-esp32/releases/download/v0.2.0-rc.1/"
 APP = PRODUCT.replace("-", "_")  # SDK builds name the image after the product
 WORK = "/work"  # where the recorded build ran
 CHANGELOG = "# 版本记录\n\n## 0.2.0（未发布）\n\n### 功能\n\n- 演示功能。\n\n## 0.1.0\n\n- 基线。\n"
@@ -203,7 +204,19 @@ class PackageReleaseTests(unittest.TestCase):
         self.assertIn("这是 v0.2.0 的预发布版本，供测试使用。", notes)
         self.assertIn("演示功能", notes)
         self.assertIn("下面每块开发板一份固件。按型号选，型号不同的板不能互用。", notes)
-        self.assertIn(f"| 演示开发板 · ESP32-C3 | Demo-C3 | esp32c3 | 6.1.0 | `{stem}_merged.bin` |", notes)
+        self.assertIn(f"| 演示开发板 · ESP32-C3 | Demo-C3 | esp32c3 | 6.1.0 | "
+                      f"[`{stem}_merged.bin`]({URL}{stem}_merged.bin) |", notes)
+        self.assertIn("## English", notes)
+        self.assertIn("This is a pre-release of v0.2.0 for testing.", notes)
+        # A pre-release is not offered by the web flasher; the final release points to it.
+        self.assertNotIn("xiaotai.chat/web-flasher", notes + guide)
+        final = dict(manifest, version="0.2.0")
+        final_notes = release.release_notes(final, "演示功能")
+        self.assertIn("[小钛网页烧录工具](https://xiaotai.chat/web-flasher/)", final_notes)
+        self.assertIn("[XiaoTai Web Flasher](https://xiaotai.chat/web-flasher/)", final_notes)
+        self.assertIn("releases/download/v0.2.0/v0.2.0-rc.1_demo-c3_merged.bin", final_notes)
+        self.assertNotIn("预发布", final_notes)
+        self.assertIn("https://xiaotai.chat/web-flasher/", release.flashing_guide(final))
         self.assertTrue(all(name.isascii() for name in listed), listed)
 
     def test_downloaded_package_must_be_the_pinned_official_one(self):
@@ -245,7 +258,8 @@ class PackageReleaseTests(unittest.TestCase):
         manifest = self.package(out="own-line")
         self.assertEqual((manifest["idf_line"], manifest["products"][0]["idf"]["line"]), ("6.1", "6.0"))
         notes = (self.base / "own-line" / "xiaotai-v0.2.0-rc.1-release-notes.md").read_text(encoding="utf-8")
-        self.assertIn("| 演示开发板 · ESP32-C3 | Demo-C3 | esp32c3 | 6.0.3 | `v0.2.0-rc.1_demo-c3_merged.bin` |", notes)
+        self.assertIn(f"| 演示开发板 · ESP32-C3 | Demo-C3 | esp32c3 | 6.0.3 | "
+                      f"[`v0.2.0-rc.1_demo-c3_merged.bin`]({URL}v0.2.0-rc.1_demo-c3_merged.bin) |", notes)
         for line in ("5.5", "6.1"):
             self.make_build(line=line)
             self.refused(f"a board without that line on the first line of its board.json .idf.; built on another line: "
@@ -291,8 +305,10 @@ class PackageReleaseTests(unittest.TestCase):
                              for p in (self.base / out).rglob("*") if p.is_file()}
         self.assertEqual(packages["one"], packages["two"])
         notes = (self.base / "one" / release.notes_name("0.2.0-rc.1")).read_text(encoding="utf-8")
-        self.assertIn("| 演示开发板 · ESP32-C3 | Demo-C3 | esp32c3 | 6.1.0 | `v0.2.0-rc.1_demo-c3_merged.bin` |", notes)
-        self.assertIn("| 另一块开发板 · ESP32-S3 | Other-S3 | esp32c3 | 6.1.0 | `v0.2.0-rc.1_other-s3_merged.bin` |", notes)
+        self.assertIn(f"| 演示开发板 · ESP32-C3 | Demo-C3 | esp32c3 | 6.1.0 | "
+                      f"[`v0.2.0-rc.1_demo-c3_merged.bin`]({URL}v0.2.0-rc.1_demo-c3_merged.bin) |", notes)
+        self.assertIn(f"| 另一块开发板 · ESP32-S3 | Other-S3 | esp32c3 | 6.1.0 | "
+                      f"[`v0.2.0-rc.1_other-s3_merged.bin`]({URL}v0.2.0-rc.1_other-s3_merged.bin) |", notes)
         guide = (self.base / "one" / release.guide_name("0.2.0-rc.1")).read_text(encoding="utf-8")
         self.assertLess(guide.index("## 演示开发板 · ESP32-C3"), guide.index("## 另一块开发板 · ESP32-S3"))
 

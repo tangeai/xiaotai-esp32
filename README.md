@@ -3,6 +3,16 @@
 <p align="center">让 ESP32 开发板能和 AI 对话、打微信电话、互相对讲、远程查看的开源固件</p>
 
 <p align="center">
+  <a href="https://github.com/tangeai/xiaotai-esp32/releases/latest"><img src="https://img.shields.io/github/v/release/tangeai/xiaotai-esp32?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=2ea44f" alt="最新版本"></a>
+  <a href="https://xiaotai.chat/web-flasher/"><img src="https://img.shields.io/badge/%E7%BD%91%E9%A1%B5%E7%83%A7%E5%BD%95-xiaotai.chat-1f9cf0" alt="网页烧录"></a>
+  <a href="docs/开发板/README.md"><img src="https://img.shields.io/badge/ESP32-S3%20%7C%20P4%20%7C%20S31%20%7C%20C3-e7352c" alt="支持 ESP32-S3、P4、S31、C3"></a>
+  <a href="https://github.com/tangeai/xiaotai-esp32/discussions"><img src="https://img.shields.io/badge/Discussions-%E6%8F%90%E9%97%AE%20%C2%B7%20%E6%99%92%E6%9D%BF-8957e5" alt="Discussions"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT 许可"></a>
+</p>
+
+<p align="center"><b>中文</b> · <a href="README.en.md">English</a></p>
+
+<p align="center">
   <a href="docs/assets/home/xiaotai-overview.gif"><img src="docs/assets/home/xiaotai-overview.gif" alt="小钛功能概览：AI 对话、微信通话、设备对讲与实时查看" width="750"></a>
 </p>
 
@@ -14,6 +24,8 @@
   <a href="docs/架构总览.md">架构总览</a> ·
   <a href="docs/README.md">全部文档</a>
 </p>
+
+<p align="center"><b>不用装软件就能试</b>：选板 → 打开<a href="https://xiaotai.chat/web-flasher/">小钛网页烧录工具</a>烧录 → 连上 Wi-Fi → 绑定，然后说“你好小钛”。</p>
 
 小钛是装在开发板里的程序，也就是固件。用电脑把它写进（烧录）一块带屏幕的 ESP32 开发板，连上 Wi-Fi，这块板就能：
 
@@ -34,7 +46,7 @@
 
 | 你想做什么 | 从这里开始 | 需要准备 |
 | --- | --- | --- |
-| 拿到板子，装上小钛用起来 | [快速开始](docs/快速开始.md) | 一块[支持的开发板](#支持的开发板)、USB 数据线、电脑、手机、2.4 GHz Wi-Fi |
+| 拿到板子，装上小钛用起来 | [快速开始](docs/快速开始.md)，烧录用[小钛网页烧录工具](https://xiaotai.chat/web-flasher/) | 一块[支持的开发板](#支持的开发板)、USB 数据线、电脑、手机、2.4 GHz Wi-Fi |
 | 已经装好，看各项功能怎么用 | [使用说明](docs/使用说明.md) | 已经配网、绑定的设备 |
 | 改代码，自己编译固件 | [第一次编译](docs/第一次编译.md) | 以上，再加 ESP-IDF（乐鑫官方的 ESP32 开发环境） |
 | 把小钛接到自己的开发板上 | [新板接入](docs/新板接入.md) | 同上，以及新板的原理图 |
@@ -67,7 +79,7 @@
 完整的步骤和每一步做对了的画面在 [快速开始](docs/快速开始.md) 里。整个过程分五步：
 
 1. **选板**：在上表里找到你的板子，点进它的页面看接口和固件。
-2. **烧录**：用浏览器把固件写进开发板，不用安装软件。
+2. **烧录**：用 Chrome 或 Edge 打开[小钛网页烧录工具](https://xiaotai.chat/web-flasher/)，连上开发板，选这块板和最新版本，点「开始烧录」。不用安装软件，也不用先下载文件。
 3. **配网**：手机连上设备发出的 `XiaoTai-XXXX` 热点，把家里的 2.4 GHz Wi-Fi 告诉它。
 4. **绑定**：在[小钛控制台](https://xiaotai.chat/devices)或微信里的“小钛”小程序中，输入屏幕上的六位验证码。
 5. **开口**：说“你好小钛”。
@@ -114,7 +126,9 @@ tools/              设备自动化测试工具（xt）和界面预览
 
 ## 参与开发
 
-欢迎提 Issue 和 PR。`main` 受保护，不能直接推送：每个改动从最新的 `main` 建一个短期分支，提 PR，自动检查通过、审查意见解决后用 Squash 合并。报告缺陷、登记新开发板用 Issue 模板；使用上的问题发在 Discussions。分支怎么命名、提交前跑哪些检查、发布怎么走，见[参与开发](CONTRIBUTING.md)。
+刷好以后，欢迎到 [Discussions](https://github.com/tangeai/xiaotai-esp32/discussions) 晒出你的板子；烧录、配网和使用上的问题发在 Q&A 分类，想把小钛接到新开发板上，到「开发板适配」分类来聊。
+
+欢迎提 Issue 和 PR。`main` 受保护，不能直接推送：每个改动从最新的 `main` 建一个短期分支，提 PR，自动检查通过、审查意见解决后用 Squash 合并。报告缺陷、登记新开发板用 Issue 模板；使用上的问题发在 Discussions。分支怎么命名、提交前跑哪些检查、发布怎么走，见[参与开发](CONTRIBUTING.md)。参与讨论和贡献请遵守[行为准则](CODE_OF_CONDUCT.md)。
 
 ## 相关仓库
 
@@ -129,6 +143,7 @@ tools/              设备自动化测试工具（xt）和界面预览
 
 - **在可信的网络里使用。** 设备在局域网里的服务发现和 HTTP 接口不加密；和云端的 MQTT 连接是否加密，由服务端下发的地址决定。
 - **不要公开敏感信息。** 验证码、Wi-Fi 密码、设备密钥和没有处理过的原始日志不要发到公开场合；贴日志求助时先把这些内容遮住。
+- **发现安全漏洞请私下报告**，不要开公开的 Issue，做法见[安全说明](SECURITY.md)。
 
 ## 许可
 
