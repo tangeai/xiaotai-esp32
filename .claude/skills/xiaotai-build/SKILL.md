@@ -135,6 +135,7 @@ python scripts/package_release.py --version <x.y.z> --out releases/v<x.y.z> --le
 | `TiRTC package … is not downloaded` | 直接用 CMake/idf.py 构建时会出现；改用 `scripts/build.py`，或先运行 `fetch_tirtc.py` |
 | `TiRTC … mismatch`（库哈希、头文件、工具链、libc、ABI） | 包被换过或激活了别的工具链；重新 `fetch_tirtc.py`，按第 2 步激活正确环境 |
 | `Dependency lock differs from the product contract` | 比较构建目录里的 `dependencies.lock` 和 `profiles/dependency-locks/`（5.5 线在 `idf5.5/` 子目录）下的锁文件；只是旧构建残留的话，删掉这个构建目录重试 |
+| `… was solved from other manifests`（主机测试 `test_dependency_lock_gate`） | 改了 `idf_component.yml` 或产品组件声明，没刷新锁。对报出的每份锁 `--resolve-only` 解析，审差异后采纳构建目录里的锁，再 `python scripts/dependency_lock_inputs.py --write` |
 | `Build already locked` | 同一个仓库里还有一个构建在跑，等它结束。构建进程被杀留下的锁，同一台机器、同一个系统上会自动清掉；报错里写了锁的主人（PID、主机、系统），确认那个构建已经结束才删这个文件。WSL 和 Windows 互相看不到对方的进程，所以不会互相清 |
 | `IDF_TARGET` 冲突 | 清掉环境变量 `IDF_TARGET`，不要在构建目录里执行 `idf.py set-target` |
 | `No product <名字> in …/board.json`、`unsupported manifest schema` | 板目录里的 `board.json` 缺了这个产品或格式不对，对照参照板的 `board.json` 修 |

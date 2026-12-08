@@ -74,7 +74,7 @@ python scripts/build.py <新板>
 python scripts/check_structure.py
 ```
 
-新产品第一次编译前还没有自己的依赖锁：把芯片相同、模块相近的参照产品的锁复制成 `profiles/dependency-locks/<产品名>-native.lock`，再编译。解析结果和这份锁不同时，构建会停下并给出两个文件的路径；逐项看过差异，确认是新板需要的组件后，把构建目录里的 `dependencies.lock` 复制回去，再编一次。锁和板包一起提交。
+新产品第一次编译前还没有自己的依赖锁：把芯片相同、模块相近的参照产品的锁复制成 `profiles/dependency-locks/<产品名>-native.lock`，再编译。解析结果和这份锁不同时，构建会停下并给出两个文件的路径；逐项看过差异，确认是新板需要的组件后，把构建目录里的 `dependencies.lock` 复制回去，运行 `python scripts/dependency_lock_inputs.py --write` 记下它对应的清单，再编一次。锁、这份记录和板包一起提交。
 
 编译通过后，到 `compile_commands.json` 里确认新板的零件参与了编译，并且没有参照板的驱动。
 

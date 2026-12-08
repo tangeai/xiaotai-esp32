@@ -18,6 +18,7 @@
 - M5Stack CoreS3 发画面时 Wi-Fi 不再缺内存：原来设备视频通话、微信视频、实时查看一发画面，Wi-Fi 的发送缓冲就常申请不到内部内存，这些包被丢掉。现在摄像头的 DMA 中转缓冲从 15 KB 减到 7.5 KB（`CONFIG_CAMERA_DMA_BUFFER_SIZE_MAX=8192`，仍是两块整行），并口摄像头零件的取帧任务把栈放到外部内存，发画面时内部内存多出约 12 KB。取帧任务是两块 S3 板共用的，立创实战派 S3 也多出 4 KB。
 - 仓库加了[参与开发](CONTRIBUTING.md)说明、Issue 模板（问题反馈、新开发板适配登记）和 PR 模板；PR 上自动跑主机检查（工作流 `Host tests` 的 `test`：选型、分层、结构检查，SDK、板包和各产品的主机测试）。`main` 只通过 PR 合入，发布的版本号改动也走 PR，tag 打在合并提交上。
 - 仓库首页加了英文版（[README.en.md](README.en.md)）、版本和许可徽章，以及[小钛网页烧录工具](https://xiaotai.chat/web-flasher/)的入口；[快速开始](docs/快速开始.md)改成先用网页烧录工具（选开发板和版本直接写入，不用先下载文件），esptool-js 和命令行作为另一种做法。新增[行为准则](CODE_OF_CONDUCT.md)和[安全说明](SECURITY.md)，安全漏洞在仓库的 Security 页私下报告。发布说明的固件表可以点文件名直接下载，正式版写明网页烧录，末尾加一段英文说明。
+- 从源码编译带语音识别的板（立创实战派 S3、M5Stack CoreS3、微雪 P4、GUITION JC1060F570C）不再在配置阶段失败。12 月 4 日发布的 esp-dl 3.3.16 把 esp-sr 2.6.1 要用的 `cmake/compile_register.cmake` 改了名，而构建只要认为依赖锁和组件清单对不上，就会重新解析、把 esp-dl 换成 3.3.16。现在声明 esp-sr 的地方同时写明 esp-dl 低于 3.3.16；构建写给组件管理器的清单里，仓库自带组件（`vendor/`）改用相对路径，换个目录编，锁照样有效；各产品的依赖锁按现在的清单重新生成，组件版本都没变。主机测试新增一项核对：改了 `idf_component.yml` 或产品组件声明却没刷新锁，在测试里就报出来（`scripts/dependency_lock_inputs.py`）。
 - 日志多了：AI 对讲每句说完的字幕在串口上打一行（`heard gen=…: …`、`said gen=… emotion=…: …`，最多 160 字节，半句不打，不进事件日志）；微信通话结束那行带上对方给的原因号和本机告诉服务的原因号（`theirs=`、`told=`）。
 
 ### 行为变化

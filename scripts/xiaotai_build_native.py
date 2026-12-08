@@ -335,7 +335,11 @@ def write_component_manifest(source, destination, local):
     manifest = yaml.safe_load(source.read_text(encoding="utf-8"))
     for name, item in manifest["dependencies"].items():
         if name in local:
-            item["override_path"] = str(local[name])
+            # Relative to this manifest, as the resolver reads it. The resolver's
+            # manifest_hash covers override_path, so an absolute path would make
+            # the committed lock stale in every other checkout and force a fresh
+            # solve, which moves indirect dependencies to their newest release.
+            item["override_path"] = Path(os.path.relpath(local[name], destination.parent.resolve())).as_posix()
     destination.write_text(yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8", newline="\n")
 
 

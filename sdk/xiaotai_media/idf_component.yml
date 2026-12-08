@@ -4,6 +4,17 @@ dependencies:
     require: private
     rules:
       - if: "target in [esp32s3, esp32p4, esp32s31]"
+  # esp-sr 2.6.1 asks for esp-dl ~3.3.12 and includes esp-dl's
+  # cmake/compile_register.cmake. esp-dl 3.3.16 renamed that file to
+  # cmake/strip.cmake, so a fresh solve that takes 3.3.16 fails to configure.
+  # Declared here, esp-dl is a direct dependency: a re-solve keeps the locked
+  # version, and the cap keeps any solve off 3.3.16. Lift both together when
+  # esp-sr moves to a release written for the new esp-dl API.
+  espressif/esp-dl:
+    version: ">=3.3.12,<3.3.16"
+    require: private
+    rules:
+      - if: "target in [esp32s3, esp32p4, esp32s31]"
   espressif/esp_audio_codec:
     version: "==2.6.2"
     require: private
