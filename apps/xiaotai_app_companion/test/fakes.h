@@ -17,6 +17,7 @@ typedef struct {
     uint8_t kind, phase, level, speaker;
     uint8_t progress, timer_mode;
     uint32_t toast_ms, flags;
+    uint32_t say_ms;            /* the page's duration_ms: how long the voice takes to say its words */
     int32_t timer_s;
     uint16_t focus;
     unsigned views, toasts, refused, page_events, main_requests, main_arg, overlays;

@@ -34,7 +34,7 @@ public:
         auto err = xiaotai_i2c_create(&kI2c, &i2c_);
         if (err != XIAOTAI_OK) return err;
         // Keep the panel deselected, amplifier muted and camera unpowered.
-        const xiaotai_pca9557_config_t expander{i2c_, 0x19, 0x07, 0x05, 500};
+        const xiaotai_pca9557_config_t expander{i2c_, 0x19, 0x07, 0x05, 500, "PCA9557"};
         err = xiaotai_pca9557_create(&expander, &expander_);
         if (err != XIAOTAI_OK) return err;
         xiaotai_line_t panel_cs{}, amplifier{}, camera_power{}, key{};

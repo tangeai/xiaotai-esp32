@@ -89,6 +89,20 @@ menu "XiaoTai UI system"
             Products using LVGL select LV_USE_CUSTOM_MALLOC to put LVGL
             allocations in the same BULK memory class as UI frame buffers.
 
+    config XIAOTAI_UI_LVGL_RESERVE_KB
+        int "LVGL memory kept for the screen without external RAM (KB)"
+        depends on XIAOTAI_UI_LVGL
+        range 0 256
+        default 40
+        help
+            On a board without external RAM, LVGL's objects and the buffers
+            it draws letters in come from a pool taken once when LVGL starts,
+            so a call or a conversation that uses up the heap cannot leave
+            the screen without memory (LVGL ends the program when an
+            allocation fails). LVGL takes from the heap only when the pool
+            is full. AT+UI PERF shows the pool in its +UI-MEM line. Boards
+            with external RAM keep no pool; 0 keeps none anywhere.
+
     config XIAOTAI_UI_RGB_SCANOUT
         bool
         default n

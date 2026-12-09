@@ -66,7 +66,7 @@ if(lvgl_root)
     foreach(idf_case IN ITEMS port 504 555 602 no_dsi present)
         set(idf_demo ui_lvgl_idf_${idf_case})
         xiaotai_host_test(${idf_demo} SOURCES ui_lvgl_idf_test.c ui_fake_board.cc "${src}/../esp-idf/ui_lvgl_idf.c"
-                          LINK xiaotai_ui INCLUDE "${src}" "${CMAKE_CURRENT_SOURCE_DIR}/idf_stubs")
+                          "${src}/../esp-idf/ui_lvgl_mem.c" LINK xiaotai_ui INCLUDE "${src}" "${CMAKE_CURRENT_SOURCE_DIR}/idf_stubs")
         target_link_options(${idf_demo} PRIVATE "LINKER:--wrap=xiaotai_mem_aligned")
         if(NOT idf_case MATCHES "^(no_dsi|present)$")
             target_link_options(${idf_demo} PRIVATE "LINKER:--wrap=lv_display_create")
@@ -79,8 +79,10 @@ if(lvgl_root)
     # Strips sent from a task of their own (XIAOTAI_UI_PRESENT_TASK).
     target_compile_definitions(ui_lvgl_idf_present PRIVATE SOC_MIPI_DSI_SUPPORTED=0 CONFIG_XIAOTAI_UI_PRESENT_TASK=1)
     xiaotai_host_test(ui_lvgl_idf_memory SOURCES ui_lvgl_mem_test.c "${src}/../esp-idf/ui_lvgl_mem.c"
-                      INCLUDE "${lvgl_root}" "${CMAKE_CURRENT_SOURCE_DIR}/idf_stubs" INCLUDE_ONLY xiaotai_port)
-    target_compile_definitions(ui_lvgl_idf_memory PRIVATE LV_CONF_SKIP=1 LV_USE_STDLIB_MALLOC=LV_STDLIB_CUSTOM)
+                      INCLUDE "${lvgl_root}" "${src}/../esp-idf" "${CMAKE_CURRENT_SOURCE_DIR}/idf_stubs"
+                      INCLUDE_ONLY xiaotai_port)
+    target_compile_definitions(ui_lvgl_idf_memory PRIVATE LV_CONF_SKIP=1 LV_USE_STDLIB_MALLOC=LV_STDLIB_CUSTOM
+                               CONFIG_XIAOTAI_UI_LVGL_RESERVE_KB=1)
     # The pixel accelerator's draw unit with a PPA made of plain C (idf_stubs/driver/ppa.h).
     xiaotai_host_test(ui_lvgl_ppa SOURCES ui_lvgl_ppa_test.c "${src}/../esp-idf/ui_lvgl_ppa.c"
                       LINK xiaotai_ui INCLUDE "${src}" "${src}/../esp-idf" "${CMAKE_CURRENT_SOURCE_DIR}/idf_stubs")

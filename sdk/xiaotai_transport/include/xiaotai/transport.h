@@ -190,7 +190,17 @@ typedef struct {
      * meanwhile are lost to the device (see the platform's signaling hold). */
     uint32_t yield_connect_free_bytes;
     uint32_t yield_connect_block_bytes;
-    /* Suspend signaling for as long as any link is open. */
+    /* Suspend signaling while links are open and every open link's profile
+     * has signaling_optional; a link without it has signaling back once it
+     * opens (a connect can still yield it, above). A connect reserve
+     * lent to a connect that opened its link is taken back no sooner than
+     * 5 s later, once DMA-capable memory keeps 16 KB free beyond it (a link
+     * gives its start-up memory back some seconds after it opens), and at
+     * the latest when the link has gone. An inbound link (accepted by a
+     * listener, without a connect) gets the reserve when it opens, for its
+     * session's start; it is taken back, before signaling, once no link is
+     * open or held by the stack. Meanwhile outbound requests are admitted
+     * and wait for it. */
     bool yield_while_open;
     /* Bring the stack down while the device is unbound (the platform reports
      * that a binding is needed), so a binding has its memory. */
@@ -202,6 +212,30 @@ typedef struct {
      * Generated product glue defaults to 4096 without external RAM.
      * Unsupported packages, external RAM and per-session tasks are unchanged. */
     uint32_t vendor_idle_stack_bytes;
+    /* Stack of every thread the RTC stack creates for its listeners and links,
+     * where the package lets it be set (the archive exports the setting).
+     * 0 leaves the package's own size; otherwise 8192..32768, aligned to 16.
+     * Each start states it again: the package keeps it across init and uninit.
+     * A package without the setting ignores it. */
+    uint32_t stack_thread_bytes;
+    /* The same threads by role, where the build can tell them apart (ESP-IDF
+     * packages that start their threads through their platform layer, unless
+     * another stack policy of an audited package already wraps that call);
+     * elsewhere ignored. Each 0: as stack_thread_bytes; otherwise aligned to
+     * 16. Signal: the listener's signaling, 4096..32768. Inbound: the thread
+     * the listener shares between inbound links. Outbound: each outbound
+     * connect's own. Both 8192..32768: a link also runs ICE and the relay
+     * (TURN) path, deeper than signaling. */
+    uint32_t stack_signal_thread_bytes;
+    uint32_t stack_inbound_thread_bytes;
+    uint32_t stack_outbound_thread_bytes;
+    /* The stack's task queue, where the build tells the roles apart (as
+     * above) and the package runs only the renewal of its signalling token
+     * there (about hourly); elsewhere ignored. 0: the package's own size;
+     * otherwise 2048..8192, aligned to 16. Below the package's own the queue
+     * hands each renewal to a short-lived task with a stack of its own
+     * (4096 bytes, only while it runs) and waits for it. */
+    uint32_t stack_queue_thread_bytes;
     /* Poll interval of the stack's media transport, 1..50 ms. 0: the stack's own. */
     uint8_t poll_timeout_ms;
     /* Cache of connection parameters per peer inside the stack. */
@@ -335,7 +369,9 @@ typedef struct {
  * struct is copied. NULL or never called: all defaults. INVALID_ARG for a
  * value outside its range (links above XIAOTAI_TRANSPORT_LINKS_MAX,
  * poll_timeout_ms above 50, stack_log_level above 5, a worker stack below
- * 4096, an invalid vendor_idle_stack_bytes, worker_priority above 24,
+ * 4096, an invalid vendor_idle_stack_bytes, stack_thread_bytes or per-role
+ * thread stack,
+ * worker_priority above 24,
  * one yield threshold without the other,
  * release_timeout_ms other than 0 outside 1000..600000, an unknown
  * command_pool_mode, command_pool_bytes

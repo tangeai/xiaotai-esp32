@@ -170,6 +170,17 @@ bool xiaotai_ai_talk_caption_read(xiaotai_ai_talk_caption_t *out)
     return true;
 }
 
+/* The sentence of the answer being heard: none until a case gives one. */
+static xiaotai_ai_talk_voice_t voice;
+
+bool xiaotai_ai_talk_voice(xiaotai_ai_talk_voice_t *out)
+{
+    assert(xiaotai_on_owner());
+    if (!voice.session) return false;
+    *out = voice;
+    return true;
+}
+
 static void caption_update(uint32_t owner, uint32_t revision, uint32_t paragraph,
                            xiaotai_ai_talk_speaker_t speaker, const char *word, const char *text)
 {
@@ -617,8 +628,15 @@ static void caption_prefix_case(bool keys)
     caption_update(session, 1, 1, XIAOTAI_AI_TALK_SPEAKER_AI, "开心", "你好");
     assert(!strcmp(fixture.text, "AI：你好") && !strcmp(fixture.emotion, "happy"));
     assert(fixture.speaker == XIAOTAI_SPEAKER_ASSISTANT && !strcmp(caption.text, "你好"));
+    /* An answer of two sentences, the second being heard 100 ms: only it, with the voice's time left. */
+    voice = (xiaotai_ai_talk_voice_t){.session = session, .paragraph = 1, .sentence = 2, .from = strlen("你好。"),
+                                      .size = strlen("我是小钛。"), .heard_ms = 100, .span_ms = 1500, .next_ms = -1,
+                                      .heard = true, .settled = true};
+    caption_update(session, 5, 1, XIAOTAI_AI_TALK_SPEAKER_AI, "开心", "你好。我是小钛。");
+    assert(!strcmp(fixture.text, "AI：我是小钛。") && fixture.say_ms == 1400U);
+    voice = (xiaotai_ai_talk_voice_t){0};
     caption_update(session, 2, 2, XIAOTAI_AI_TALK_SPEAKER_USER, "", "再说一次");
-    assert(!strcmp(fixture.text, "你：再说一次") && fixture.speaker == XIAOTAI_SPEAKER_USER);
+    assert(!strcmp(fixture.text, "你：再说一次") && fixture.speaker == XIAOTAI_SPEAKER_USER && !fixture.say_ms);
     assert(!strcmp(caption.text, "再说一次"));
     caption_update(session, 3, 3, XIAOTAI_AI_TALK_SPEAKER_AI, "开心", "");
     assert(!strcmp(fixture.text, "AI：") && fixture.speaker == XIAOTAI_SPEAKER_ASSISTANT);

@@ -200,13 +200,25 @@ bool xiaotai_mem_is_external(const void *pointer)
 }
 
 static _Atomic uint32_t s_samples;
+static _Atomic size_t s_stats_total, s_stats_free;
 
 void xiaotai_mem_stats(xiaotai_mem_kind_t kind, xiaotai_mem_stats_t *stats)
 {
     (void)kind;
     if (!stats) return;
     memset(stats, 0, sizeof(*stats));
+    stats->total = atomic_load(&s_stats_total);
+    if (stats->total) {
+        stats->free = stats->minimum_free = atomic_load(&s_stats_free);
+        stats->largest_block = stats->minimum_largest_block = stats->free;
+    }
     stats->samples = s_samples;
+}
+
+void xiaotai_mem_host_set_free(size_t total, size_t free)
+{
+    atomic_store(&s_stats_free, total ? free : 0U);
+    atomic_store(&s_stats_total, total);
 }
 
 void xiaotai_mem_sample(void)

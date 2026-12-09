@@ -154,7 +154,7 @@ static xiaotai_err_t start(void *self, xiaotai_display_handles_t *out)
     }
     if ((err = xt_spi_panel_setup(p->panel, c)) != XIAOTAI_OK) goto failed;
     if ((err = clear_panel(p)) != XIAOTAI_OK) goto failed;
-    if ((err = xt_spi_panel_on(p->panel)) != XIAOTAI_OK) goto failed;
+    if ((err = xt_spi_panel_on(p->panel, true)) != XIAOTAI_OK) goto failed;
     p->ready = true;
     if (out) {
         out->swap_xy = c->swap_xy;
@@ -186,13 +186,24 @@ static xiaotai_err_t present(void *self, const xiaotai_rect_t *area, const void 
     return err != XIAOTAI_OK ? err : fence;
 }
 
+static xiaotai_err_t set_on(void *self, bool on)
+{
+    spi_panel_t *p = self;
+    if (!p->ready) return XIAOTAI_ERR_INVALID_STATE;
+    /* A command waits for the queued colour transfers itself. */
+    return xt_spi_panel_on(p->panel, on);
+}
+
 xiaotai_err_t xiaotai_panel_spi_create(const xiaotai_panel_spi_controller_t *controller,
                                       const xiaotai_panel_spi_config_t *config, xiaotai_panel_t *out)
 {
     if (!out) return XIAOTAI_ERR_INVALID_ARG;
     *out = (xiaotai_panel_t){0};
+    const bool lines = config && (config->quad
+        ? config->dc_pin == -1 && config->quad_pins[0] >= 0 && config->quad_pins[1] >= 0 && config->quad_pins[2] >= 0
+        : config->dc_pin >= 0);
     if (!controller || !controller->create || !config || config->host < 0 || config->mosi_pin < 0 ||
-        config->sclk_pin < 0 || config->dc_pin < 0 || config->cs_pin < -1 ||
+        config->sclk_pin < 0 || !lines || config->cs_pin < -1 ||
         ((config->cs_pin == -1) != (config->cs_line.set != NULL)) ||
         config->spi_mode > 3 || !config->hz || !config->queue_depth ||
         !config->native_width || !config->native_height ||
@@ -228,6 +239,6 @@ xiaotai_err_t xiaotai_panel_spi_create(const xiaotai_panel_spi_controller_t *con
             return err;
         }
     }
-    *out = (xiaotai_panel_t){.self = p, .start = start, .stop = stop, .present = present};
+    *out = (xiaotai_panel_t){.self = p, .start = start, .stop = stop, .present = present, .set_on = set_on};
     return XIAOTAI_OK;
 }

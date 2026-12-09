@@ -17,8 +17,8 @@ ENTRY = struct.Struct("<HBBII16sI")
 ERASED = b"\xff" * ENTRY.size
 MD5_TAG = b"\xeb\xeb" + b"\xff" * 14
 # These are the plain single-factory IDF targets currently used by XiaoTai.
-BOOT_OFFSETS = {"esp32c3": 0, "esp32s3": 0, "esp32p4": 0x2000, "esp32s31": 0x2000}
-IMAGE_CHIP_IDS = {"esp32c3": 0x05, "esp32s3": 0x09, "esp32p4": 0x12, "esp32s31": 0x20}
+BOOT_OFFSETS = {"esp32c3": 0, "esp32c6": 0, "esp32s3": 0, "esp32p4": 0x2000, "esp32s31": 0x2000}
+IMAGE_CHIP_IDS = {"esp32c3": 0x05, "esp32c6": 0x0D, "esp32s3": 0x09, "esp32p4": 0x12, "esp32s31": 0x20}
 FLASH_SIZES = {"2MB": 2, "4MB": 4, "8MB": 8, "16MB": 16, "32MB": 32}
 ROLES = ("bootloader", "partition-table", "app")
 

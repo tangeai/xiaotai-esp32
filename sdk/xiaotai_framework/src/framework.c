@@ -745,8 +745,9 @@ static void diag_tasks(const xiaotai_reply_t *out)
              (unsigned long)count, err == XIAOTAI_ERR_NO_MEM ? " error=no_mem" : "");
     out->write(out->ctx, line);
     for (size_t i = 0; i < count && i < DIAG_TASKS_MAX; ++i) {
-        snprintf(line, sizeof(line), "+TASK: name=%s stack_min_free=%lu priority=%u core=%d", word(tasks[i].name),
-                 (unsigned long)tasks[i].stack_min_free, tasks[i].priority, tasks[i].core);
+        snprintf(line, sizeof(line), "+TASK: name=%s stack_min_free=%lu priority=%u core=%d stack=%lu",
+                 word(tasks[i].name), (unsigned long)tasks[i].stack_min_free, tasks[i].priority, tasks[i].core,
+                 (unsigned long)tasks[i].stack_bytes);
         out->write(out->ctx, line);
     }
     xiaotai_mem_free(tasks);

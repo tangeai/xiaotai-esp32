@@ -14,6 +14,14 @@ static xt_memtrace_status_t s_status;
 static struct { xt_memtrace_record_t record; bool resizing; } s_slots[XIAOTAI_TRANSPORT_MEMTRACE_SLOTS];
 static xt_memtrace_failure_t s_failures[XIAOTAI_TRANSPORT_MEMTRACE_FAILURES];
 
+/* The RTC stack's threads, from a backend that tracks them
+ * (esp-idf/tirtc_thread_stack.c); nothing elsewhere. */
+__attribute__((weak)) void xt_memtrace_threads(void (*write)(void *ctx, const char *line), void *ctx)
+{
+    (void)write;
+    (void)ctx;
+}
+
 static void increment(uint32_t *counter) { if (*counter != UINT32_MAX) ++*counter; }
 
 static void retired(unsigned i)
@@ -166,6 +174,7 @@ static xiaotai_err_t xiaotai_transport_memtrace_report(int argc, const char *con
                  " free=%zu largest=%zu", i, r.sequence, r.operation, r.bytes, r.caller, r.free_bytes, r.largest);
         reply->write(reply->ctx, line);
     }
+    xt_memtrace_threads(reply->write, reply->ctx);
     return XIAOTAI_OK;
 }
 

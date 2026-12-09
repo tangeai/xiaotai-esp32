@@ -310,10 +310,10 @@ static void home_case(void)
 
     emit(XIAOTAI_EVENT_MEDIA_VOICE, NULL, 2);
     assert(!strcmp(fixture.emotion, "listening"));
-    emit(XIAOTAI_EVENT_MEDIA_VOICE, NULL, 1);
-    assert(!strcmp(fixture.emotion, "ambient"));
+    emit(XIAOTAI_EVENT_MEDIA_VOICE, NULL, 1);                                        /* a pause between words */
+    assert(!strcmp(fixture.emotion, "listening"));
     at_ms(185499);
-    assert(!strcmp(fixture.emotion, "ambient"));
+    assert(!strcmp(fixture.emotion, "listening"));
     at_ms(185500);
     assert(!strcmp(fixture.emotion, "neutral"));
 

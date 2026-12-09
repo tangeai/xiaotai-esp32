@@ -80,6 +80,11 @@ typedef struct {
     const char *endpoint;
     uint32_t send_buffer_bytes;
     uint32_t vendor_idle_stack_bytes;
+    uint32_t stack_thread_bytes;  /* 0: the package's own */
+    uint32_t stack_signal_thread_bytes;    /* by role, where told apart; 0: as above */
+    uint32_t stack_inbound_thread_bytes;
+    uint32_t stack_outbound_thread_bytes;
+    uint32_t stack_queue_thread_bytes;     /* 0: the package's own */
     uint8_t links;
     uint8_t network_kind;     /* xiaotai_network_kind_t of the network in use */
     uint8_t poll_timeout_ms;  /* 0: leave the stack's own */

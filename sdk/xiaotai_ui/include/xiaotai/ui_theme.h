@@ -13,7 +13,8 @@
  * - Backend (per port): opens the display part and brings up the drawing
  *   library, honouring the display descriptor (render mode, byte swap, DMA
  *   buffers; with XIAOTAI_DISPLAY_EVEN_AREAS every presented area is widened
- *   to start on an even column and end on an odd one). Two backends exist; a
+ *   to start on an even column and end on an odd one, with
+ *   XIAOTAI_DISPLAY_EVEN_ROWS likewise on rows). Two backends exist; a
  *   theme names the one it draws with:
  *     LVGL   the port attaches LVGL to the panel and the pointer. The theme
  *            and templates build LVGL widgets; LVGL is portable C, so they

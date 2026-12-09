@@ -334,7 +334,7 @@ class InventoryTests(unittest.TestCase):
                     self.assertIn(".vendor_idle_stack_bytes = 4096", generated)
                     self.assertIn("CONFIG_XIAOTAI_TIRTC_SESSION_STACK_9216=y", sdkconfig)
                     sized.add(name)
-        self.assertEqual(sized, set(product_scope.present(["xiaotai-xmini-c3-v3"])))
+        self.assertEqual(sized, set(product_scope.present(["xiaotai-xmini-c3-v3", "xiaotai-waveshare-c6-amoled"])))
 
     @unittest.skipUnless(product_scope.has_product(product_scope.XMINI), product_scope.ABSENT)
     def test_vendor_session_stack_override(self):

@@ -443,10 +443,11 @@ static uint32_t next_pass(power_state_t *power, bool output_opened)
     return wait;
 }
 
+/* Opens what is not open: after a refused idle close one part can still be. */
 static xiaotai_err_t parts_open(bool *output_opened, bool *input_opened)
 {
     xiaotai_err_t err = XIAOTAI_OK;
-    if (s_output) {
+    if (s_output && !*output_opened) {
         err = s_output->open(s_output->self);
         *output_opened = err == XIAOTAI_OK;
         if (*output_opened) {
@@ -455,7 +456,7 @@ static xiaotai_err_t parts_open(bool *output_opened, bool *input_opened)
             unlock();
         }
     }
-    if (err == XIAOTAI_OK && s_input) {
+    if (err == XIAOTAI_OK && s_input && !*input_opened) {
         err = s_input->open(s_input->self);
         *input_opened = err == XIAOTAI_OK;
     }
@@ -467,12 +468,12 @@ static xiaotai_err_t parts_close(bool *output_opened, bool *input_opened)
     xiaotai_err_t err = XIAOTAI_OK;
     if (*input_opened) {
         err = s_input->close(s_input->self);
-        *input_opened = false;
+        *input_opened = err != XIAOTAI_OK;
     }
     if (*output_opened) {
         const xiaotai_err_t speaker = s_output->close(s_output->self);
         if (err == XIAOTAI_OK) err = speaker;
-        *output_opened = false;
+        *output_opened = speaker != XIAOTAI_OK;
     }
     return err;
 }
@@ -515,7 +516,7 @@ static bool retry_startup_notice(void)
 static void worker(void *ctx)
 {
     (void)ctx;
-    bool output_opened = false, input_opened = false, idle_closed = false;
+    bool output_opened = false, input_opened = false, idle_closed = false, close_refused = false;
     power_state_t power = {0};
     int64_t idle_since = 0;
     const int32_t idle_ms = xiaotai_media_param("power.idle_close_ms", 0);
@@ -532,6 +533,7 @@ static void worker(void *ctx)
                 const bool demand = audio_requested();
                 if (demand) {
                     idle_since = 0;
+                    close_refused = false;
                     if (idle_closed) {
                         err = parts_open(&output_opened, &input_opened);
                         if (err != XIAOTAI_OK) {
@@ -543,7 +545,7 @@ static void worker(void *ctx)
                         idle_closed = false;
                     }
                     media_audio_workers_pause(s_audio, false);
-                } else if (!idle_closed) {
+                } else if (!idle_closed && !close_refused) {
                     const int64_t now = xiaotai_time_us();
                     if (!idle_since) idle_since = now;
                     const int64_t remaining = (int64_t)idle_ms * 1000 - (now - idle_since);
@@ -554,13 +556,23 @@ static void worker(void *ctx)
                         else if (power.powered) idle_wait = XIAOTAI_WAIT_FOREVER;
                         else {
                             err = parts_close(&output_opened, &input_opened);
+                            /* A part that refused to close (seen on the first idle right after a
+                             * boot) still runs: open again what did close and keep them open until
+                             * audio is wanted again, as after a refused power-down; that session's
+                             * idle tries again. Only a part that cannot open again ends the engine. */
                             if (err != XIAOTAI_OK) {
-                                XIAOTAI_LOGE(TAG, "audio parts failed to idle close: %d", err);
-                                media_runtime_input_failed();
-                                (void)next_pass(&power, false);
-                                break;
+                                XIAOTAI_LOGW(TAG, "audio parts failed to idle close: %d; kept open", err);
+                                err = parts_open(&output_opened, &input_opened);
+                                if (err != XIAOTAI_OK) {
+                                    XIAOTAI_LOGE(TAG, "audio parts failed to reopen after a refused close: %d", err);
+                                    media_runtime_input_failed();
+                                    (void)next_pass(&power, false);
+                                    break;
+                                }
+                                close_refused = true;
+                            } else {
+                                idle_closed = true;
                             }
-                            idle_closed = true;
                         }
                     }
                 }

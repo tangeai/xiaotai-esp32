@@ -26,6 +26,8 @@ typedef struct {
 } xiaotai_reg_value_t;
 
 /* ---------------------------------------------- PCA9557, 8-bit IO expander */
+/* Also TCA9554 and PCA9554: the driver writes only the output and
+ * configuration registers, which the three share. */
 
 typedef struct xiaotai_pca9557 xiaotai_pca9557_t;
 
@@ -35,6 +37,7 @@ typedef struct {
     uint8_t outputs;            /* mask of pins that become outputs */
     uint8_t initial;            /* output register written before the pins become outputs */
     uint16_t lock_timeout_ms;   /* wait for another task's change; 0: 500 */
+    const char *name;           /* part number in reports; NULL: "PCA9557" */
 } xiaotai_pca9557_config_t;
 
 /* [board] Writes `initial`, then switches `outputs` to outputs. */

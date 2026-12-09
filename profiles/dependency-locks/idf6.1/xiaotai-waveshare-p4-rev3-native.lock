@@ -445,6 +445,6 @@ direct_dependencies:
 - espressif/esp_wifi_remote
 - espressif/mqtt
 - lvgl/lvgl
-manifest_hash: 487a9db282c6f267f2b7268ace979a666a42e2985c04a714d35b0d3f1dc85bc5
+manifest_hash: 44ea8739fcf99a973343c11c80beb0461458294b13c251373ba078e4ec30b36b
 target: esp32p4
 version: 3.0.0

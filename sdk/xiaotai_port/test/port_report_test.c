@@ -3,7 +3,9 @@
 
 #include <assert.h>
 #include <ctype.h>
+#include <stdbool.h>
 #include <string.h>
+#include "xiaotai/port/os.h"
 
 #if defined(XIAOTAI_PORT_NATIVE_STARTUP) && CONFIG_IDF_TARGET_ESP32S3
 #include "esp_timer.h"
@@ -58,6 +60,79 @@ esp_err_t usb_serial_jtag_test_delay_tick_once(void)
 #endif
 #endif
 
+/* The task list without FreeRTOS's trace facility: diag.c walks ESP-IDF's
+ * task iterator with the scheduler suspended. Four entries, one of them an
+ * empty slot of the iterator. */
+#include "freertos/freertos_debug.h"
+
+typedef struct {
+    const char *name;
+    unsigned priority;
+    UBaseType_t free;
+    bool snapshot;
+    StackType_t stack[96];
+} fake_task_t;
+
+static fake_task_t fake_tasks[3] = {
+    {"main", 1, 100, true, {0}},
+    {"rtc_inbound", 5, 7, true, {0}},
+    {"a_task_with_a_long_name", 2, 3, false, {0}},
+};
+static int suspended, walks;
+
+void vTaskSuspendAll(void) { ++suspended; }
+BaseType_t xTaskResumeAll(void)
+{
+    --suspended;
+    return pdFALSE;
+}
+
+int xTaskGetNext(TaskIterator_t *iterator)
+{
+    assert(suspended == 1);
+    const UBaseType_t at = iterator->uxCurrentListIndex++;
+    if (at == 0) ++walks;
+    if (at > 3) return -1;
+    iterator->pxTaskHandle = at == 1 ? NULL : &fake_tasks[at < 1 ? 0 : at - 1];
+    return 0;
+}
+
+static fake_task_t *fake(TaskHandle_t task)
+{
+    assert(suspended == 1 && task);
+    return task;
+}
+
+const char *pcTaskGetName(TaskHandle_t task) { return fake(task)->name; }
+UBaseType_t uxTaskPriorityGet(TaskHandle_t task) { return fake(task)->priority; }
+UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t task) { return fake(task)->free; }
+StackType_t *xTaskGetStackStart(TaskHandle_t task) { return fake(task)->stack; }
+BaseType_t vTaskGetSnapshot(TaskHandle_t task, TaskSnapshot_t *snapshot)
+{
+    fake_task_t *t = fake(task);
+    if (!t->snapshot) return pdFALSE;
+    *snapshot = (TaskSnapshot_t){.pxTCB = t, .pxEndOfStack = &t->stack[95]};
+    return pdTRUE;
+}
+
+static void task_walk(void)
+{
+    xiaotai_task_info_t tasks[2];
+    size_t count = 0;
+    assert(xiaotai_task_list(tasks, 2, &count) == XIAOTAI_OK && suspended == 0 && walks == 1);
+    assert(count == 3);
+    assert(!strcmp(tasks[0].name, "main") && tasks[0].stack_min_free == 100 && tasks[0].stack_bytes == 96);
+    assert(tasks[0].priority == 1 && tasks[0].core == XIAOTAI_CORE_ANY);
+    assert(!strcmp(tasks[1].name, "rtc_inbound") && tasks[1].stack_min_free == 7 && tasks[1].stack_bytes == 96);
+    assert(tasks[1].priority == 5);
+    xiaotai_task_info_t all[4];
+    assert(xiaotai_task_list(all, 4, &count) == XIAOTAI_OK && count == 3 && suspended == 0);
+    /* Names are cut to fit; no snapshot, no size. */
+    assert(!strcmp(all[2].name, "a_task_with_a_l") && all[2].stack_bytes == 0 && all[2].stack_min_free == 3);
+    assert(xiaotai_task_list(NULL, 0, &count) == XIAOTAI_OK && count == 3);
+    assert(xiaotai_task_list(NULL, 1, &count) == XIAOTAI_ERR_INVALID_ARG);
+}
+
 typedef struct {
     size_t count;
     char lines[8][200];
@@ -85,6 +160,7 @@ static void save_line(void *ctx, const char *line)
 
 int main(void)
 {
+    task_walk();
     output_t out = {0};
     xiaotai_port_report(NULL, NULL);
     xiaotai_port_report(save_line, &out);

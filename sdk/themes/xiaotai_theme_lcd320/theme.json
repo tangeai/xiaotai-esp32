@@ -4,5 +4,5 @@
   "needs": ["display"],
   "start": false,
   "options": {"UI_LVGL": true},
-  "display": {"pixel": ["rgb565"], "width": [320, 320], "height": [240, 240]}
+  "display": {"pixel": ["rgb565"], "width": [320, 479], "height": [240, 478]}
 }

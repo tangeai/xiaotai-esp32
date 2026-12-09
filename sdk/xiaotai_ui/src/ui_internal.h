@@ -481,6 +481,8 @@ void ui_lvgl_invalidate_screen(const ui_display_t *display);
  * and its switch (XIAOTAI_ERR_NOT_SUPPORTED without any). */
 void ui_lvgl_report(char *words, size_t capacity);
 xiaotai_err_t ui_lvgl_accelerate(bool on);
+/* LVGL's memory as one line ("" where the port says nothing about it). */
+void ui_lvgl_memory(char *words, size_t capacity);
 #if XIAOTAI_UI_CAPTURE
 xiaotai_err_t ui_lvgl_capture(ui_display_t *display, xiaotai_ui_capture_t *capture);
 #endif

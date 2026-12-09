@@ -60,7 +60,9 @@ if(TARGET xiaotai_mod_ai_talk AND TARGET xiaotai_mod_wake AND
         ../src/with_ai_talk.c ../src/with_wake.c ../src/ai_expression_tool.c
         "${XIAOTAI_ROOT}/sdk/modules/xiaotai_mod_ai_talk/src/ai_talk_args.c"
         INCLUDE . ../src INCLUDE_ONLY xiaotai_app_companion LINK ${test_deps} xiaotai_json)
-    target_compile_definitions(app_companion_talk PRIVATE COMPANION_WITH_AI_CONTACT_TOOLS=1)
+    # As a product whose theme shows the answer as it is heard (XIAOTAI_AI_TALK_SENTENCES).
+    target_compile_definitions(app_companion_talk PRIVATE COMPANION_WITH_AI_CONTACT_TOOLS=1
+        CONFIG_XIAOTAI_AI_TALK_SENTENCES=1)
     target_link_options(app_companion_talk PRIVATE "LINKER:--wrap=xiaotai_time_us")
     add_test(NAME app_companion_mic_muted COMMAND app_companion_talk mic)
     set_tests_properties(app_companion_mic_muted PROPERTIES LABELS xiaotai_app_companion TIMEOUT 120)

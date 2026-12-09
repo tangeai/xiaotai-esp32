@@ -11,6 +11,7 @@ typedef struct {
 
 struct xiaotai_pca9557 {
     power_io_t io;
+    const char *name;
     uint8_t outputs, shadow;
     pca_line_t lines[8][2];
 };
@@ -59,6 +60,7 @@ xiaotai_err_t xiaotai_pca9557_create(const xiaotai_pca9557_config_t *config, xia
     }
     pca->shadow = config->initial;
     pca->outputs = config->outputs;
+    pca->name = config->name ? config->name : "PCA9557";
     power_io_track(&pca->io, PCA_INPUT);
     power_io_track(&pca->io, PCA_OUTPUT);
     power_io_track(&pca->io, PCA_CONFIG);
@@ -78,5 +80,5 @@ xiaotai_err_t xiaotai_pca9557_line(xiaotai_pca9557_t *chip, uint8_t pin, bool ac
 
 void xiaotai_pca9557_report(xiaotai_pca9557_t *chip, xiaotai_hal_write_fn_t write, void *ctx)
 {
-    if (chip) power_io_report(&chip->io, "PCA9557", NULL, write, ctx);
+    if (chip) power_io_report(&chip->io, chip->name, NULL, write, ctx);
 }

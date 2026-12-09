@@ -336,7 +336,10 @@ typedef struct {
     size_t indicator_count;
     uint32_t flags;                      /* XIAOTAI_VIEW_* */
     uint32_t duration_ms;                /* OVERLAY, TOAST: removed after this long; 0: never for an
-                                            overlay, XIAOTAI_TOAST_DEFAULT_MS for a toast */
+                                            overlay, XIAOTAI_TOAST_DEFAULT_MS for a toast. TALK, HOME
+                                            with a speaker: how long the voice takes to say text from
+                                            now, for a theme that shows it a part at a time; 0: not
+                                            known. Not a change of its own: read with the text */
     uint16_t focus;                      /* 0: keep the focus (first entry for a new view);
                                             n: move it to item or field n - 1 */
     uint8_t layer;                       /* xiaotai_view_layer_t */

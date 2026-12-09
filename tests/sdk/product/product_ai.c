@@ -191,3 +191,5 @@ void product_ai_stop(uint32_t session)
     } while (xiaotai_time_us() < until);
     CHECK(false);
 }
+
+void product_ai_closed(void) { xiaotai_transport_host_closed(AI_PEER_CONN); }

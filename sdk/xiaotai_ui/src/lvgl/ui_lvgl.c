@@ -66,12 +66,21 @@ static void read_pointer(lv_indev_t *indev, lv_indev_data_t *data)
     if (contact->at_us) data->timestamp = (uint32_t)(contact->at_us / 1000);
 }
 
-static void even_columns(lv_event_t *event)
+/* Widens every area to even starts and odd ends on the axes the panel needs
+ * (XIAOTAI_DISPLAY_EVEN_AREAS columns, XIAOTAI_DISPLAY_EVEN_ROWS rows).
+ * LVGL also rounds its strip height through this, so strips stay even. */
+static void even_areas(lv_event_t *event)
 {
     lv_area_t *area = lv_event_get_param(event);
-    if (area) {
+    const uint32_t flags = (uint32_t)(uintptr_t)lv_event_get_user_data(event);
+    if (!area) return;
+    if (flags & XIAOTAI_DISPLAY_EVEN_AREAS) {
         area->x1 &= ~1;
         area->x2 |= 1;
+    }
+    if (flags & XIAOTAI_DISPLAY_EVEN_ROWS) {
+        area->y1 &= ~1;
+        area->y2 |= 1;
     }
 }
 
@@ -100,7 +109,8 @@ static bool reads_in_place(const xiaotai_display_desc_t *desc)
 xiaotai_err_t ui_lvgl_open(ui_display_t *display)
 {
     const xiaotai_display_desc_t *desc = &display->part->desc;
-    if ((desc->flags & XIAOTAI_DISPLAY_EVEN_AREAS) && (desc->width & 1U))
+    if (((desc->flags & XIAOTAI_DISPLAY_EVEN_AREAS) && (desc->width & 1U)) ||
+        ((desc->flags & XIAOTAI_DISPLAY_EVEN_ROWS) && (desc->height & 1U)))
         return XIAOTAI_ERR_INVALID_SIZE;
     xiaotai_err_t err = ensure_mutex();
     if (err != XIAOTAI_OK) return err;
@@ -120,8 +130,9 @@ xiaotai_err_t ui_lvgl_open(ui_display_t *display)
     display->lvgl = backend;
     err = ui_lvgl_draw_init(display);
     if (err != XIAOTAI_OK) goto fail;
-    if (display->part->desc.flags & XIAOTAI_DISPLAY_EVEN_AREAS)
-        lv_display_add_event_cb(backend->root, even_columns, LV_EVENT_INVALIDATE_AREA, NULL);
+    const uint32_t even = display->part->desc.flags & (XIAOTAI_DISPLAY_EVEN_AREAS | XIAOTAI_DISPLAY_EVEN_ROWS);
+    if (even)
+        lv_display_add_event_cb(backend->root, even_areas, LV_EVENT_INVALIDATE_AREA, (void *)(uintptr_t)even);
     if (reads_in_place(&display->part->desc))
         lv_display_add_event_cb(backend->root, dma_blocks, LV_EVENT_INVALIDATE_AREA, display);
     if (display->part->desc.touch) {
@@ -177,6 +188,8 @@ void ui_lvgl_close(ui_display_t *display)
 }
 
 void ui_lvgl_report(char *words, size_t capacity) { ui_lvgl_port_report(words, capacity); }
+
+void ui_lvgl_memory(char *words, size_t capacity) { ui_lvgl_port_memory(words, capacity); }
 
 xiaotai_err_t ui_lvgl_accelerate(bool on)
 {

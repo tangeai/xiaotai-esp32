@@ -10,7 +10,7 @@ from console_sdk import ConsoleError, Session, complete, identity
 
 ACTION = "USB_CHIP_RESET"
 USB = (0x303A, 0x1001)
-CHIPS = frozenset(("esp32s3", "esp32c3"))
+CHIPS = frozenset(("esp32s3", "esp32c3", "esp32c6"))
 ROM = re.compile(r"ESP-ROM:(esp32[a-z0-9]*)-[A-Za-z0-9-]+\s*$")
 RESET = re.compile(r"^rst:0x15 \(USB_UART_CHIP_RESET\),boot:0x[0-9a-f]+ \(SPI_FAST_FLASH_BOOT\)$")
 CRASH = re.compile(r"Guru Meditation|Backtrace:|assert failed|abort\(\) was called|Brownout detector", re.I)

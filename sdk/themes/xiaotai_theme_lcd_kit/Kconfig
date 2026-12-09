@@ -5,11 +5,25 @@ menu "XiaoTai colour theme kit"
         default n
         help
             Carries the 26 px text face, the 28 px icons and the larger digits
-            (about 0.7 MB of flash) and draws displays of 800 x 480 and more
+            (about 1.3 MB of flash) and draws displays of 800 x 480 and more
             with them, in a page area twice the 320 x 240 design size. The
             build turns it on for a board whose first display is that large
             (scripts/sdk_selection.py); a product may set it either way in
             its "options". Off: every display uses the 18 px set, and a large
             display shows its pages 1.75 times the design size.
+
+    config XIAOTAI_THEME_LCD_FACE
+        bool "Animated face"
+        default y
+        help
+            Draws the animated face (or a registered actor) on the idle and
+            conversation pages. The face and its tables take some 50 KB of
+            internal memory, so the build turns it off for a board without
+            external RAM (scripts/sdk_selection.py), where calls and AI
+            conversations need that memory; a product may set it either way
+            in its "options". Off: those pages show the simple face
+            (xiaotai/theme_lcd_simple_face.h): two eyes and a mouth drawn
+            with LVGL's shapes, following the emotion and the voice, with
+            no tables or buffers of its own.
 
 endmenu

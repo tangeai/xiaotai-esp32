@@ -103,6 +103,10 @@ static xiaotai_err_t perf(const xiaotai_reply_t *reply, uint8_t index)
     ui_lvgl_report(drawn, sizeof(drawn));
     drawn[sizeof(drawn) - 1U] = '\0';
     if (drawn[0] && !strpbrk(drawn, "\r\n")) xiaotai_at_printf(reply, "+UI-ACCEL: %s", drawn);
+    char memory[192] = {0};
+    ui_lvgl_memory(memory, sizeof(memory));
+    memory[sizeof(memory) - 1U] = '\0';
+    if (memory[0] && !strpbrk(memory, "\r\n")) xiaotai_at_printf(reply, "+UI-MEM: %s", memory);
 #endif
     return XIAOTAI_OK;
 }

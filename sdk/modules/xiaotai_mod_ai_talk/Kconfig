@@ -35,6 +35,16 @@ menu "XiaoTai AI talk module"
             A command delivered as dropped (too large, or no room in the
             command pool) ends the conversation. Off: it is ignored.
 
+    config XIAOTAI_AI_TALK_SENTENCES
+        bool "Keep each sentence of an answer and when it is heard"
+        default n
+        help
+            For a display that shows the answer a sentence at a time as it is
+            heard (xiaotai_ai_talk_voice): the answer's last sentences and
+            their times, 64 bytes allocated at start, and without external
+            RAM a caption that holds two sentences. Selected for a theme with
+            live captions; off, xiaotai_ai_talk_voice says nothing.
+
     config XIAOTAI_AI_TALK_TOOLS_MAX
         int "Tools the conversation's registry holds"
         range 1 64

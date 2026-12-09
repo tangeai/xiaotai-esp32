@@ -1,0 +1,36 @@
+{
+  "target": "esp32c6",
+  "origin": "local-build",
+  "sdk_version": "2.6.3",
+  "package": "tirtc__espressif_esp32c6_idf6_1_0__esp-idf6.1.0-riscv32-esp15.2.0_20251204__v2.6.3__mini.tgz",
+  "package_sha256": "db4fae02b05abe175d66a4a1f2c1ca83be9c5e244d57bfc0ed7c69362e655e04",
+  "producer_idf_version": "6.1.0",
+  "idf_version": "6.1.0",
+  "compiler_version": "15.2.0",
+  "toolchain_release": "esp-15.2.0_20251204",
+  "sha256": "d55a3ccf22bc0ee8d8dc2e3feba66565ecfc499bc65ce718a625bb71f0e49971",
+  "headers": {
+    "basedef.h": "23883b8040838fcda10927523536def667cfe7be7fcd8b6f4a1c9410d3e03c04",
+    "tgtrp.h": "aa0f0267ce3df2c681fa304f07aa661db360045be572675b6126fd7ce961125e",
+    "tiRTC.h": "98a2102a40ebff4bd03128b4e6c44c30bc59f0f22071e989cc9ddecf8f47bc84",
+    "tiRTC_stat.h": "2932246a6a09aad0cc3d8252410b34c349e45ffe052682a6dfc0ac10ee1d6541",
+    "ticloudstorage.h": "7b4963d656bc2987b3ff04beca6371e695884b564f6b61bcc37a4b5bd761489d"
+  },
+  "http_tls_backend": "none",
+  "libc_config": {
+    "CONFIG_LIBC_NEWLIB": "y"
+  },
+  "crypto_mode": "bundled",
+  "crypto_provenance": "The archive carries its own crypto under its own symbol prefix and calls no mbedtls_* or psa_* function of ESP-IDF.",
+  "abi": {
+    "static_semaphore": 84,
+    "static_task": 336,
+    "tick": 4,
+    "time": 8,
+    "semaphore_alignment": 4
+  },
+  "freertos_hz": 1000,
+  "trace_enabled": false,
+  "runtime_stats": false,
+  "production_ready": true
+}

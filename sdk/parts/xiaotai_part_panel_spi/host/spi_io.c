@@ -138,11 +138,14 @@ xiaotai_err_t xt_spi_panel_setup(void *panel, const xiaotai_panel_spi_config_t *
     return call(XT_SPI_SETUP);
 }
 
-xiaotai_err_t xt_spi_panel_on(void *panel)
+xiaotai_err_t xt_spi_panel_on(void *panel, bool on)
 {
     slot_t *s = panel;
-    assert(s->panel && !s->queued);
-    return call(XT_SPI_ON);
+    assert(s->panel);
+    complete(s); /* A command waits for the queued colour transfer. */
+    const xiaotai_err_t err = call(XT_SPI_ON);
+    if (err == XIAOTAI_OK) state.on = on;
+    return err;
 }
 
 xiaotai_err_t xt_spi_draw(void *panel, const xiaotai_rect_t *area, const void *pixels)

@@ -19,6 +19,7 @@ typedef struct {
     size_t draws;
     const uint8_t *queued;
     uint8_t last[8];
+    bool on;                    /* the display output after the last switch */
 } xt_spi_fake_t;
 
 const xt_spi_fake_t *xt_spi_fake_state(void);

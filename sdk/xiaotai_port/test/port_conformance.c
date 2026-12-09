@@ -204,18 +204,21 @@ int main(void)
     CHECK(xiaotai_queue_count(&s_queue) == 0);
     CHECK(!xiaotai_queue_receive(&s_queue, &value, 10));
 
-    /* a producer task fills a short queue faster than we drain it: nothing lost, order kept */
-    xiaotai_task_t producer_task;
+    /* a producer task fills a short queue faster than we drain it: nothing lost, order kept.
+     * Its handle is in memory freed once it is done, as a module's state may be. */
+    xiaotai_task_t *producer_task = xiaotai_mem_alloc(XIAOTAI_MEM_BULK, sizeof(*producer_task));
+    CHECK(producer_task);
     const xiaotai_task_config_t producer_config = {
         .name = "producer", .entry = producer, .stack_bytes = 4096,
         .stack = XIAOTAI_MEM_BULK, .priority = 5, .core = XIAOTAI_CORE_ANY,
     };
-    CHECK(xiaotai_task_create(&producer_config, &producer_task) == XIAOTAI_OK);
+    CHECK(xiaotai_task_create(&producer_config, producer_task) == XIAOTAI_OK);
     for (uint32_t i = 0; i < 64; ++i) {
         CHECK(xiaotai_queue_receive(&s_queue, &value, 2000));
         CHECK(value == i);
     }
     CHECK(xiaotai_signal_take(&s_done, 2000));
+    xiaotai_mem_free(producer_task);
     CHECK((xiaotai_events_wait(&s_events, 1u << 3, true, true, 1000) & (1u << 3)) != 0);
     CHECK((xiaotai_events_get(&s_events) & (1u << 3)) == 0);
 

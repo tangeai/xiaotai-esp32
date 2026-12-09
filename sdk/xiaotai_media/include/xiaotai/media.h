@@ -780,6 +780,15 @@ void xiaotai_media_loudness(xiaotai_media_loudness_t *loudness);
  * hold that far, or nothing is being played; the speaker's level is 0 then
  * and says nothing of a pause to come. */
 bool xiaotai_media_loudness_ahead(xiaotai_media_loudness_t *loudness, uint32_t ahead_ms);
+/* [any] When received voice began to be heard after a pause: the first moment
+ * at or after since_ms that a block of it was loud enough to open a mouth
+ * (peak 250) and none had been for 300 ms before, on the clock of
+ * xiaotai_time_us() / 1000 taken as uint32_t. It is filed as the block is
+ * written, a moment before it is heard (as much as the driver holds). For
+ * whoever times words by the voice: an answer's first sound, the one after a
+ * pause. The last eight are kept; false when none of them is that late (no
+ * voice since, or the speaker gives none: muted, or not playing it). */
+bool xiaotai_media_voice_began(uint32_t since_ms, uint32_t *at_ms);
 
 /* ---------------------------------------------------------------- lifecycle */
 

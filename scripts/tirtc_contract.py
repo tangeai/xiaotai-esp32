@@ -30,7 +30,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from fetch_tirtc import package_entry  # noqa: E402
 
 TOOLCHAINS = {"esp32s3": "xtensa-esp-elf", "esp32p4": "riscv32-esp-elf", "esp32c3": "riscv32-esp-elf",
-              "esp32s31": "riscv32-esp-elf"}
+              "esp32c6": "riscv32-esp-elf", "esp32s31": "riscv32-esp-elf"}
 # ESP-IDF calls through which an archive takes memory with explicit capabilities.
 CAPS_ALLOCATORS = ("heap_caps_malloc", "heap_caps_calloc", "heap_caps_realloc",
                    "xTaskCreateWithCaps", "xTaskCreatePinnedToCoreWithCaps")

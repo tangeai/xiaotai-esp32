@@ -304,7 +304,9 @@ static void lay_eye(lcd_face_t *f, unsigned side, int64_t now, spot_t *spot)
     }
     open = 1.0f - (1.0f - clampf(open, 0, 1)) * fmaxf(shows, v[LOOK_HEARTS]);
     const float top = y - h * 0.5f, bottom = y + h * 0.5f;
-    const float upper = v[side ? LOOK_UPPER_R : LOOK_UPPER_L], lower = v[side ? LOOK_LOWER_R : LOOK_LOWER_L];
+    /* Glad eyes: the lower lids rise in an arch. */
+    const float smile = clampf(l->smile, 0, 1) * shows;
+    const float upper = v[side ? LOOK_UPPER_R : LOOK_UPPER_L], lower = v[side ? LOOK_LOWER_R : LOOK_LOWER_L] + 0.48f * smile;
     const bool lids = upper > 0.004f || lower > 0.004f || fabsf(v[LOOK_UPPER_TILT]) > 0.1f;
     const ink_form_t form = {
         .cx = at_x(f, x), .cy = at_y(f, y), .rx = px(f, w * 0.5f), .ry = px(f, h * 0.5f),
@@ -312,7 +314,7 @@ static void lay_eye(lcd_face_t *f, unsigned side, int64_t now, spot_t *spot)
         .shear = px(f, -s * v[LOOK_EYE_SHEAR]), .bend = px(f, v[LOOK_EYE_BEND]),
         .shade = 1, .lids = lids,
         .upper = at_y(f, top + upper * h), .upper_tilt = px(f, -s * v[LOOK_UPPER_TILT]), .upper_arch = px(f, v[LOOK_UPPER_ARCH]),
-        .lower = at_y(f, bottom - lower * h), .lower_tilt = 0, .lower_arch = px(f, v[LOOK_LOWER_ARCH]), .ease = px(f, 6.0f),
+        .lower = at_y(f, bottom - lower * h), .lower_tilt = 0, .lower_arch = px(f, v[LOOK_LOWER_ARCH] + 9.0f * smile), .ease = px(f, 6.0f),
         .line = at_y(f, top + h * 0.68f), .open = fine(open), .least = px(f, 2.7f), .sag = px(f, sag),
     };
     const float visible = 1.0f - v[LOOK_GLASSES];
@@ -336,9 +338,15 @@ static void lay_eye(lcd_face_t *f, unsigned side, int64_t now, spot_t *spot)
             .box = box_of(f, cx - rx, cy - ry, cx + rx, cy + ry), .top = f->iris_key, .v = {cx, cy, rx, ry}};
         add(f, &iris);
         const unsigned shine = alpha_of(round_iris * visible * 0.96f);
-        const float glance = -gx * 0.05f;
-        disc(f, part, at_x(f, ix - size * 0.34f + glance), at_y(f, iy - size * 0.36f), px(f, size * 0.30f), px(f, size * 0.27f), 0xFFFFFF, shine, eye);
-        disc(f, part, at_x(f, ix + size * 0.36f + glance), at_y(f, iy + size * 0.38f), px(f, size * 0.13f), px(f, size * 0.13f), 0xEAFBFF, shine * 3U / 4U, eye);
+        const float glance = -gx * 0.05f, glow = clampf(l->shine, 0, 1);
+        /* More light in the eyes: larger, brighter highlights and a third, small one. */
+        const float big = 1.0f + 0.22f * glow;
+        disc(f, part, at_x(f, ix - size * 0.34f + glance), at_y(f, iy - size * 0.36f), px(f, size * 0.30f * big), px(f, size * 0.27f * big), 0xFFFFFF, shine, eye);
+        disc(f, part, at_x(f, ix + size * 0.36f + glance), at_y(f, iy + size * 0.38f), px(f, size * 0.13f * big), px(f, size * 0.13f * big), 0xEAFBFF,
+             shine * (3U * INK_SOLID + alpha_of(glow)) / (4U * INK_SOLID), eye);
+        if (glow > 0.05f)
+            disc(f, part, at_x(f, ix + size * 0.10f + glance), at_y(f, iy - size * 0.58f), px(f, size * 0.09f), px(f, size * 0.09f), 0xFFFFFF,
+                 shine * alpha_of(glow) / INK_SOLID, eye);
     }
     if (v[LOOK_HEARTS] > 0.02f) {
         const float beat = 1.0f + 0.10f * pulse(fmodf((float)(now - f->asked_at), 900.0f), 0, 90, 30, 260);
@@ -406,7 +414,7 @@ static void lay_mouth(lcd_face_t *f)
         .round = px(f, fminf(w, h) * 0.5f), .soft = fine(clampf((h - 9.0f) / 10.0f, 0, 1)), .shear = px(f, v[LOOK_MOUTH_SHEAR] * 0.5f),
         .bend = px(f, bend), .wave = px(f, v[LOOK_MOUTH_WAVE]), .flat = fine(flat), .open = 1};
     /* A tongue out of the mouth lies under nothing: it is laid over the lower lip. */
-    const float stick = clampf(-v[LOOK_TONGUE], 0, 1);
+    const float stick = clampf(fmaxf(-v[LOOK_TONGUE], l->lick), 0, 1);
     const int outer = shape(f, SHAPE_MOUTH, part, &lips);
     const uint32_t lip_top = ink_mix(tint, 0xFFE4EA, 90), lip_bottom = ink_mix(tint, 0xF0AFC0, 110);
     fill(f, part, outer, lip_top, lip_bottom, solid, -1);
@@ -443,8 +451,10 @@ static void lay_mouth(lcd_face_t *f)
         const float long_ = 13.0f * stick * lick;
         const int tongue = shape(f, SHAPE_TONGUE, part, &(ink_form_t){.cx = at_x(f, tx), .cy = at_y(f, ty + long_ * 0.30f), .rx = px(f, 6.6f), .ry = px(f, long_ * 0.5f),
             .round = px(f, fminf(6.6f, long_ * 0.5f)), .soft = 0.4f, .open = 1});
-        fill(f, part, tongue, 0xE8657F, 0xFF93A8, alpha_of(stick), -1);
-        line(f, part, tx, ty - 1.0f, tx, ty + long_ * 0.38f, 1.3f, 0xC2435F, alpha_of(stick * 0.8f), tongue);
+        /* Solid as soon as it shows: a tongue comes out, it does not fade in. */
+        const float body = ramp(stick, 0.0f, 0.25f);
+        fill(f, part, tongue, 0xE8657F, 0xFF93A8, alpha_of(body), -1);
+        line(f, part, tx, ty - 1.0f, tx, ty + long_ * 0.38f, 1.3f, 0xC2435F, alpha_of(body * 0.8f), tongue);
     }
 }
 
@@ -454,7 +464,7 @@ static void lay_cheeks(lcd_face_t *f, const spot_t eyes[2])
     for (unsigned i = 0; i < 2; ++i) {
         const unsigned part = i ? PART_CHEEK_R : PART_CHEEK_L;
         const float s = i ? 1.0f : -1.0f, x = eyes[i].x + s * 9.0f, y = eyes[i].y + 30.0f - (eyes[i].y - v[LOOK_EYE_Y]) * 0.25f;
-        const float a = clampf(v[LOOK_CHEEK], 0, 1);
+        const float a = clampf(v[LOOK_CHEEK] + f->frame.blush, 0, 1);
         if (a > 0.02f) round_item(f, part, ITEM_SOFT, at_x(f, x), at_y(f, y), px(f, 19.0f), px(f, 11.0f), 0xFF6F93, alpha_of(0.62f * a), -1);
         const unsigned hatch = alpha_of(v[LOOK_HATCH] * 0.75f);
         for (int j = -1; hatch && j <= 1; ++j)

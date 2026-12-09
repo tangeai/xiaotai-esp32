@@ -58,6 +58,12 @@ extern "C" {
  * XT_RESTORE_RETRY_MS until it is in place again. */
 #define XT_RESERVE_RETRY_MS 5000U
 #define XT_RESTORE_RETRY_MS 1000U
+/* With yield_while_open, a connect that opened its link has the reserve
+ * taken back no sooner than this, and only once DMA-capable memory keeps
+ * XT_RESTORE_HEADROOM free beyond it: a link gives its start-up memory back
+ * some seconds after it opened. */
+#define XT_RESTORE_OPEN_MS 5000U
+#define XT_RESTORE_HEADROOM 16384U
 /* The worker re-judges the run rules at least this often. */
 #define XT_EVALUATE_PERIOD_MS 1000U
 /* A framework event the owner queue refused is posted again after this. */
@@ -231,6 +237,10 @@ void xt_links_release_all(void);
 void xt_links_stack_released(void);
 /* [any] Links requested, open, and still being released. */
 void xt_links_count(uint8_t *requested, uint8_t *open, uint8_t *releasing);
+/* [any] Open links whose profile lacks signaling_optional. */
+uint8_t xt_links_open_needing_signaling(void);
+/* [any] Generation of an open inbound link (one a listener accepted); 0 none. */
+uint32_t xt_links_open_inbound(void);
 /* [worker] Timers of the link package (request timeouts, release limits);
  * called on every pass of the worker. */
 void xt_links_tick(int64_t now_ms);
@@ -333,6 +343,7 @@ typedef struct {
      * signaling hold. Worker writes the owner under xt.lock. */
     void *connect_reserve;
     uint32_t connect_loan_generation;
+    bool inbound_loan;         /* lent to an open inbound link (yield_while_open) */
     int64_t connect_retry_at;  /* next attempt to take it (back); 0 none */
     uint64_t account;          /* digest of the account the stack runs with */
     bool statistics;           /* the stack's statistics are on */
@@ -354,7 +365,7 @@ typedef struct {
     _Atomic uint32_t send_call_max_us, events_peak, events_lost, connect_memory_misses;
     _Atomic uint32_t signaling_yields, service_requests, service_failures, alerts;
     _Atomic uint32_t command_pool_peak, command_largest;
-    _Atomic uint32_t reserve_misses;   /* start or connect reserve not taken (event "reserve_miss") */
+    _Atomic uint32_t reserve_misses;   /* start or connect reserve not taken (event "reserve_miss": first of a run) */
     _Atomic uint32_t media_tx, media_rx, media_tx_dropped, media_rx_dropped;
 } xt_counters_t;
 
@@ -369,6 +380,7 @@ typedef struct {
     _Atomic bool initialized;
     _Atomic bool sized;                /* start() ran: requirements are closed */
     _Atomic bool provisioning;         /* this boot is a provisioning boot */
+    _Atomic bool reserve_missing;      /* the last reserve take missed (and was logged) */
     bool audio_executor_attached;       /* written at init; never by the worker */
     atomic_bool audio_wake_posted, audio_pending;
     bool worker_created;               /* reset must consume this worker's exit ack */
@@ -528,7 +540,8 @@ void xt_connect_memory_abandon_unsubmitted(void);
 void xt_connect_memory_restore(uint32_t generation);
 /* [worker] The number of open or releasing links changed: applies
  * yield_while_open (signaling held from the first open link until no link
- * is requested, open or releasing). */
+ * is requested, open or releasing, and given back while an open link needs
+ * it). */
 void xt_run_links_changed(void);
 /* [worker] Posts transport.links with the current count (in order with
  * transport.state, retried when the owner queue is full). */

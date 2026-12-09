@@ -7,7 +7,7 @@
 #define REST \
     [LOOK_EYE_W] = 64, [LOOK_EYE_H] = 46, [LOOK_EYE_ROUND] = 1, [LOOK_EYE_SOFT] = 1, [LOOK_EYE_Y] = 57, [LOOK_EYE_GAP] = 60, \
     [LOOK_IRIS] = 1, [LOOK_PUPIL] = 0.50f, [LOOK_BROW_Y] = 18, \
-    [LOOK_MOUTH_Y] = 97, [LOOK_MOUTH_W] = 33, [LOOK_MOUTH_H] = 7.5f, [LOOK_MOUTH_BEND] = -4
+    [LOOK_MOUTH_Y] = 96, [LOOK_MOUTH_W] = 26, [LOOK_MOUTH_H] = 4.6f, [LOOK_MOUTH_BEND] = -5
 
 #define TINT(rgb) [LOOK_RED] = (float)((rgb) >> 16 & 255), [LOOK_GREEN] = (float)((rgb) >> 8 & 255), [LOOK_BLUE] = (float)((rgb) & 255)
 /* Eyes shut in a smile: thick arcs. */

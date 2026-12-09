@@ -5,6 +5,7 @@
 #include "lcd_clock.h"
 #include "lcd_face.h"
 #include "lcd_face_live.h"
+#include "xiaotai/theme_lcd_simple_face.h"
 #include "../assets/lcd_phone_key.h"
 
 enum { COLUMNS_MAX = 4, BAR_Y = 3, BAR_H = 28, FOOT_GAP = 6, FOOT_BOTTOM = 8, MARGIN = 12 };
@@ -35,19 +36,41 @@ static void center_line(lv_obj_t *label)
     lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
 }
 
+/* Without the animated face the face's box shows the simple face
+ * (xiaotai/theme_lcd_simple_face.h): drawn with the box, its look and how far
+ * its mouth is open kept in the box's user data (look | open << 8). */
+static void simple_face_draw(lv_event_t *event)
+{
+    lv_obj_t *box = lv_event_get_current_target_obj(event);
+    const uintptr_t packed = (uintptr_t)lv_obj_get_user_data(box);
+    const xiaotai_theme_lcd_simple_face_t face = {.look = (uint8_t)packed, .open = (uint8_t)(packed >> 8),
+                                                   .ink = LCD_ACCENT, .blush = 0xff7898};
+    lv_area_t at;
+    lv_obj_get_coords(box, &at);
+    const int32_t w = lv_area_get_width(&at), h = lv_area_get_height(&at);
+    /* It takes 0.72 of its size across and 0.58 down (0.31 above the middle);
+     * nine tenths of what the box gives. */
+    const int32_t across = w * 100 / 72, down = h * 100 / 58;
+    const int32_t size = (across < down ? across : down) * 9 / 10;
+    xiaotai_theme_lcd_simple_draw(lv_event_get_layer(event), at.x1 + w / 2,
+                                  at.y1 + (h - size * 58 / 100) / 2 + size * 31 / 100, size, &face);
+}
+
+static void simple_face_set(lv_obj_t *box, const xiaotai_view_t *view)
+{
+    const uintptr_t packed = xiaotai_theme_lcd_simple_look(view->emotion, view->phase) |
+                             (uintptr_t)(view->level > 3 ? 3 : view->level) << 8;
+    if ((uintptr_t)lv_obj_get_user_data(box) == packed) return;
+    lv_obj_set_user_data(box, (void *)packed);
+    lv_obj_invalidate(box);
+}
+
 static void face_placeholder(lcd_state_t *s, lcd_layer_t *out, const xiaotai_view_t *view)
 {
     const lcd_box_t face = lcd_home_face_box(s, view, 220, 108);
     out->face = lcd_panel(out->root, face, LCD_BACKGROUND, LV_OPA_TRANSP, 0);
-    /* The temporary expression occupies the real face viewport; the drawing
-     * added by the face work package can replace it without moving the hitbox. */
-    for (int32_t i = 0; i < 2; ++i) {
-        const lcd_box_t eye = {(62 + 71 * i) * face.width / 220,
-            42 * face.height / 108, 16 * face.width / 220, 7 * face.height / 108};
-        (void)lcd_panel(out->face, eye, LCD_ACCENT, LV_OPA_COVER, 4);
-    }
-    (void)lcd_panel(out->face, (lcd_box_t){98 * face.width / 220, 69 * face.height / 108,
-        24 * face.width / 220, 4 * face.height / 108}, LCD_ACCENT, LV_OPA_COVER, 2);
+    lv_obj_add_event_cb(out->face, simple_face_draw, LV_EVENT_DRAW_MAIN_END, NULL);
+    simple_face_set(out->face, view);
 }
 
 /* The brand mark: a rounded square with two eyes, as tall as a line of text. */
@@ -99,7 +122,9 @@ void lcd_home_build(lcd_state_t *s, lcd_layer_t *out, const xiaotai_view_t *view
             out->clock = line(s, out->root, LCD_MUTED);
     }
     out->caption_panel = lcd_panel(out->root, (lcd_box_t){0}, 0, LV_OPA_TRANSP, 0);
-    out->body = lcd_label(out->caption_panel, s->m.text, LCD_MUTED);
+    /* The box of the words, over the ground the panel may reach down with: it shows one page of them. */
+    out->words = lcd_panel(out->caption_panel, (lcd_box_t){0}, 0, LV_OPA_TRANSP, 0);
+    out->body = lcd_label(out->words, s->m.text, LCD_MUTED);
     center_line(out->body);
     lv_obj_set_style_text_line_space(out->body, lcd_dp(s, 4), 0);
     lv_obj_set_width(out->body, lcd_scale(&s->layout, (lcd_box_t){0, 0, 288, 0}).width);
@@ -476,8 +501,10 @@ void lcd_home_update(lcd_state_t *s, lcd_layer_t *out, const xiaotai_ui_layer_t 
                      const xiaotai_ui_scene_t *scene)
 {
     const xiaotai_view_t *view = &layer->view;
-    if (layer->changed & (XIAOTAI_CHANGED_IDENTITY | XIAOTAI_CHANGED_EMOTION))
+    if (layer->changed & (XIAOTAI_CHANGED_IDENTITY | XIAOTAI_CHANGED_EMOTION)) {
         lcd_face_live_set(s, view, scene);
+        if (!s->emotion && out->face) simple_face_set(out->face, view);
+    }
     if (layer->changed & (XIAOTAI_CHANGED_FLAGS | XIAOTAI_CHANGED_ACTIONS)) lcd_face_live_place(s, out->face, view);
     if (layer->changed & (XIAOTAI_CHANGED_IDENTITY | XIAOTAI_CHANGED_TITLE)) {
         lcd_text(out->title, view->title);
@@ -490,6 +517,7 @@ void lcd_home_update(lcd_state_t *s, lcd_layer_t *out, const xiaotai_ui_layer_t 
     if (layer->changed & (XIAOTAI_CHANGED_IDENTITY | XIAOTAI_CHANGED_ACTIONS | XIAOTAI_CHANGED_TEXT)) {
         const lcd_box_t box = caption_box(s, view);
         lcd_place(out->caption_panel, box);
+        lcd_place(out->words, (lcd_box_t){0, 0, box.width, box.height});
         lv_obj_set_width(out->body, box.width);
         if (out->speaker != view->speaker) {
             out->speaker = view->speaker;
@@ -499,7 +527,16 @@ void lcd_home_update(lcd_state_t *s, lcd_layer_t *out, const xiaotai_ui_layer_t 
             lv_obj_set_style_text_align(out->body,
                                        view->speaker == XIAOTAI_SPEAKER_NONE ? LV_TEXT_ALIGN_CENTER : LV_TEXT_ALIGN_LEFT, 0);
         }
-        lcd_prose(s, out->body, view->text, box.width);
+        if (view->speaker != XIAOTAI_SPEAKER_NONE) {
+            /* What is being said: from its beginning, a page at a time as the voice reaches it (its
+             * first page on the bottom of the box, where a hint stands). */
+            xiaotai_theme_lcd_caption_set(&out->caption, out->body, view->text, box.width, box.height,
+                                          XIAOTAI_THEME_LCD_CAPTION_BOTTOM, view->duration_ms);
+        } else {
+            out->caption = (xiaotai_theme_lcd_caption_t){0};
+            lcd_prose(s, out->body, view->text, box.width);
+            lv_obj_align(out->body, LV_ALIGN_BOTTOM_MID, 0, 0);
+        }
         /* A figure that an actor draws stands where the caption is, and may be as light as the
          * words: they get a ground of their own, for as long as there are any. */
         const char *words = lv_label_get_text(out->body);

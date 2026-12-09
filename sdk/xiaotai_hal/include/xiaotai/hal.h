@@ -256,6 +256,7 @@ enum {
      * (e-paper): present() may block for a long time and should be called
      * as seldom as possible. Themes match on it; nothing else changes. */
     XIAOTAI_DISPLAY_SLOW_REFRESH = 1u << 4,
+    XIAOTAI_DISPLAY_EVEN_ROWS = 1u << 5,    /* presented areas start on an even row and end on an odd one */
 };
 
 typedef struct {

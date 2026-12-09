@@ -234,6 +234,12 @@ typedef struct {
      * home page is another application's clock (the alarm application).
      * Default false keeps the style's screens. */
     bool clock_home_off;
+    /* No idle expression to choose: the product's theme draws none, or only
+     * the simple face on its talk button (theme_compact), whose few looks
+     * follow the state rather than a stored choice. Leave out the expression
+     * pages (the list and its preview) and name the button, not the face, in
+     * the idle hint. Default false keeps both. */
+    bool expression_off;
 } xiaotai_app_companion_config_t;
 
 /* How long HOME shows a save failure with save_failure_on_home. */

@@ -387,8 +387,13 @@ static int even_case(uint32_t flags)
     lv_obj_invalidate_area(screen, &fixed);
     ui_lvgl_leave(display);
     step(15);
-    CHECK(region_count == 1 && regions[0].y == 2 && regions[0].height == 3);
-    if (flags) {
+    CHECK(region_count == 1);
+    if (flags & XIAOTAI_DISPLAY_EVEN_ROWS) {
+        CHECK(regions[0].y == 2 && regions[0].height == 4);
+    } else {
+        CHECK(regions[0].y == 2 && regions[0].height == 3);
+    }
+    if (flags & XIAOTAI_DISPLAY_EVEN_AREAS) {
         CHECK(regions[0].x == 4 && regions[0].width == 6);
     } else {
         CHECK(regions[0].x == 5 && regions[0].width == 4);
@@ -484,6 +489,10 @@ int main(void)
         RUN(pointer_case);
     } else if (!strcmp(LVGL_CASE, "even_areas")) {
         CHECK(even_case(XIAOTAI_DISPLAY_EVEN_AREAS) == 0);
+        xiaotai_ui_reset();
+        CHECK(even_case(XIAOTAI_DISPLAY_EVEN_ROWS) == 0);
+        xiaotai_ui_reset();
+        CHECK(even_case(XIAOTAI_DISPLAY_EVEN_AREAS | XIAOTAI_DISPLAY_EVEN_ROWS) == 0);
         xiaotai_ui_reset();
         CHECK(even_case(0) == 0);
     } else if (!strcmp(LVGL_CASE, "scroll")) {

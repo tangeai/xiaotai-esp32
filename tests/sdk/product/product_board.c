@@ -63,6 +63,7 @@ static const wiring_t boards[] = {
     {"m5stack/core-s3", 0, {0x58, 0x34, 0x38}, NULL},
     {"xmini/c3-v3", 0, {0x18, 0x3c}, seed_es8311},
     {"guition/jc1060f570c", 0, {0x5d, 0x10}, NULL},
+    {"waveshare/esp32-c6-touch-amoled-1.8", 0, {0x20, 0x15, 0x18}, NULL},
 #if PRODUCT_TEST_COPROCESSOR
     {"waveshare/esp32-p4-wifi6-touch-lcd-3.5", 1, {0x38}, seed_c6},
     {"wt/wt99p461-s1", 1, {0x5d}, seed_c61},

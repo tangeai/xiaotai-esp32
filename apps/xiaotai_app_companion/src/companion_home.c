@@ -300,16 +300,22 @@ void companion_home_status(xiaotai_view_t *view, int32_t screen)
             else if (muted) view->text = "麦克风已关闭";
             else if (wake) view->text = tap ? "尝试说“你好小钛”\n或者点击表情唤醒对话" : "尝试说“你好小钛”";
             else if (tap) view->text = "点击表情唤醒对话";
+            /* No expression to tap: the button that starts the conversation. */
+            if (companion.config.expression_off && tap && companion_home_network_up() && !muted)
+                view->text = wake ? "尝试说“你好小钛”\n或者轻触唤醒对话" : "轻触唤醒对话";
         }
         const int64_t quiet = home.interacted ? now - home.interacted : 0;
         if (!companion_home_network_up()) view->emotion = XIAOTAI_EMOTION_OFFLINE;
         if (home.failed && home.notice && now < home.notice_until) view->emotion = XIAOTAI_EMOTION_ERROR;
-        if (now < home.voice_until) view->emotion = home.voice >= 2 ? XIAOTAI_EMOTION_LISTENING : XIAOTAI_EMOTION_AMBIENT;
+        /* Somebody talks: it listens until the voice has been gone a while, not only while each word lasts,
+         * or the face would change, brows and all, with every pause. */
+        if (now < home.voice_until) view->emotion = XIAOTAI_EMOTION_LISTENING;
         else if (quiet >= SLEEPY_MS * INT64_C(1000)) view->emotion = XIAOTAI_EMOTION_SLEEPY;
         else if (quiet >= DAYDREAM_MS * INT64_C(1000)) view->emotion = XIAOTAI_EMOTION_AMBIENT;
     } else if (session.mode < COMPANION_HOME_STREAM_AUDIO || session.mode > COMPANION_HOME_STREAM_CAMERA_ERROR) {
         view->text = session.caption;
         view->speaker = session.speaker;
+        view->duration_ms = session.caption_ms;
         view->phase = session.phase;
         const bool heard = session.mode == COMPANION_HOME_AI_ACTIVE || session.mode == COMPANION_HOME_AI_STOP;
         /* A conversation of this screen has its controls on it, until its last word is heard. */

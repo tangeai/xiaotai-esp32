@@ -390,6 +390,11 @@ xiaotai_err_t xiaotai_rtc_start(const xiaotai_rtc_start_t *options, int *detail)
     copy_text(last->client_id, sizeof(last->client_id), options->client_id);
     copy_text(last->endpoint, sizeof(last->endpoint), options->endpoint);
     last->send_buffer_bytes = options->send_buffer_bytes;
+    last->stack_thread_bytes = options->stack_thread_bytes;
+    last->stack_signal_thread_bytes = options->stack_signal_thread_bytes;
+    last->stack_inbound_thread_bytes = options->stack_inbound_thread_bytes;
+    last->stack_outbound_thread_bytes = options->stack_outbound_thread_bytes;
+    last->stack_queue_thread_bytes = options->stack_queue_thread_bytes;
     last->links = options->links;
     last->network_kind = options->network_kind;
     last->poll_timeout_ms = options->poll_timeout_ms;

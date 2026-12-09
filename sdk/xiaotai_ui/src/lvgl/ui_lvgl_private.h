@@ -22,6 +22,9 @@ void ui_lvgl_port_reset(void);
 /* What the port's own drawing did so far, one line; "" when it has nothing to
  * say. Callable from any task. */
 void ui_lvgl_port_report(char *words, size_t capacity);
+/* How LVGL's memory stands, one line; "" when the port has nothing to say.
+ * Callable from any task. */
+void ui_lvgl_port_memory(char *words, size_t capacity);
 /* Turns the port's hardware drawing on or off (it starts on where the chip
  * and the display suit it). XIAOTAI_ERR_NOT_SUPPORTED when there is none. */
 xiaotai_err_t ui_lvgl_port_accelerate(bool on);

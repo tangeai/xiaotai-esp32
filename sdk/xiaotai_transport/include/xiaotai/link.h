@@ -206,6 +206,10 @@ typedef struct {
     uint32_t command_pool_bytes;
     /* Opt a peer link in to generation-tagged close on a supported backend. */
     bool track_peer_retirement;
+    /* The session is answered and ended over the link alone, so it can do
+     * without platform signaling while the link is open. Only a product that
+     * sets yield_while_open (xiaotai/transport.h) acts on it. */
+    bool signaling_optional;
 } xiaotai_link_profile_t;
 
 /* ---------------------------------------------------------------- handlers */

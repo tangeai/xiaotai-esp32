@@ -18,7 +18,7 @@ from idf_environment import LOCKS as IDF_LOCKS, active_version, verify as verify
 
 ROOT = Path(__file__).resolve().parents[1]
 FEATURES = ("ai", "device_call", "wechat_voip", "room", "h5_stream", "h5_video", "ai_vision")
-TARGETS = {"esp32s3", "esp32p4", "esp32c3", "esp32s31"}
+TARGETS = {"esp32s3", "esp32p4", "esp32c3", "esp32c6", "esp32s31"}
 
 
 def variants(root=ROOT):

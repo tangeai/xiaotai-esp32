@@ -7,6 +7,10 @@ target_link_options(port_kv_nvs_strict PRIVATE "LINKER:--gc-sections")
 # xiaotai/port headers; the kv test also drives the host backend's fault hooks;
 # the mem test drives the host memory port's counts and failure injection.
 xiaotai_host_test(port_conformance SOURCES port_conformance.c LINK xiaotai_port)
+if(TEST port_conformance)
+    # Leaks on even under tests/sdk/run.py: a task handle in freed memory must not leak.
+    set_tests_properties(port_conformance PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=1")
+endif()
 xiaotai_host_test(port_sys_idf SOURCES sys_idf_test.c ../esp-idf/sys.c
     INCLUDE sys_idf_stubs INCLUDE_ONLY xiaotai_port)
 xiaotai_host_test(port_stack_guard SOURCES stack_guard_test.c LINK xiaotai_port)
@@ -14,7 +18,7 @@ target_link_options(port_stack_guard PRIVATE "LINKER:--wrap=xiaotai_mem_has_exte
 xiaotai_host_test(port_mem_ledger SOURCES mem_ledger_host_test.c LINK xiaotai_port)
 foreach(profile report report_probe report_legacy)
     xiaotai_host_test(port_${profile} SOURCES port_report_test.c ../esp-idf/diag.c ../common/port_report.c
-        INCLUDE_ONLY xiaotai_port INCLUDE ../common ../esp-idf mem_stubs usb_stubs report_stubs)
+        INCLUDE_ONLY xiaotai_port INCLUDE ../common ../esp-idf mem_stubs usb_stubs report_stubs task_stubs)
 endforeach()
 target_compile_definitions(port_report PRIVATE XIAOTAI_PORT_NATIVE_STARTUP=1 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=1
     CONFIG_XIAOTAI_PORT_USB_MONITOR_FIX=1 CONFIG_IDF_TARGET_ESP32S3=1)

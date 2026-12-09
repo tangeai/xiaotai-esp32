@@ -38,6 +38,7 @@ typedef struct {
     xiaotai_talk_phase_t phase;
     xiaotai_speaker_t speaker;
     const char *caption;
+    uint32_t caption_ms;      /* how long the voice still takes to say the caption; 0: not known */
     const char *emotion;
 } companion_home_session_t;
 

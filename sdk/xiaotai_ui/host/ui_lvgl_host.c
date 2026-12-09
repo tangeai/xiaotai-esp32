@@ -184,6 +184,11 @@ void ui_lvgl_port_report(char *words, size_t capacity)
     if (words && capacity) words[0] = '\0';
 }
 
+void ui_lvgl_port_memory(char *words, size_t capacity)
+{
+    if (words && capacity) words[0] = '\0';
+}
+
 xiaotai_err_t ui_lvgl_port_accelerate(bool on)
 {
     (void)on;

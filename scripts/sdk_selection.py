@@ -29,6 +29,11 @@ Optional manifest fields:
               "height": [240, 320]} ranges). A selected theme that matches none of the
                                     board's displays, or a board display that no
                                     selected theme matches, is an error
+  "live_captions": true             themes: draw a conversation's caption as it goes,
+                                    the answer a sentence at a time as it is heard;
+                                    AI talk then keeps each sentence's time
+                                    (CONFIG_XIAOTAI_AI_TALK_SENTENCES), which no other
+                                    product spends memory on
   "activities": {"call": 2}         engines, modules and applications: the foreground
                                     activities the unit begins and their default
                                     priorities (1..255), generated into
@@ -158,6 +163,7 @@ COMMAND_REGISTRY_OPTION = "FRAMEWORK_MAX_COMMANDS"
 TIRTC_IDLE_STACK_COMPACT = "TIRTC_IDLE_STACK_COMPACT"
 LARGE_TEXT_OPTION = "THEME_LCD_LARGE_TEXT"
 DOOR_TEMPLATES_OPTION = "DOOR_TEMPLATES"
+AI_TALK_SENTENCES_OPTION = "AI_TALK_SENTENCES"
 # Match the integer ranges in sdk/xiaotai_framework/Kconfig.
 REGISTRY_RANGES = {"intents": (16, 1024), "subscribers": (16, 1024), "settings": (8, 512), "commands": (8, 512)}
 # A parameter value "@board.identity.profile_model" is that value of the board package's manifest.
@@ -282,6 +288,7 @@ class Unit:
     options: dict = field(default_factory=dict)   # build options the unit needs
     display: dict = None                           # themes: displays drawn for
     startup_error_guide: bool = False              # themes: draw before the UI engine starts
+    live_captions: bool = False                    # themes: show the answer as it is heard
     activities: dict = field(default_factory=dict)  # activity -> default priority
     handles: list = field(default_factory=list)     # applications: module events presented
     claims: bool = False                            # applications: has xiaotai_app_<name>_claim
@@ -511,7 +518,7 @@ def _load(path, kind):
                else {"name", "depends", "optional_depends", "one_of", "needs", "start", "configure", "options",
                      "activities", "commands", "network_kinds"})
     if kind == "theme":
-        allowed = (allowed - {"activities", "network_kinds"}) | {"display", "startup_error_guide"}
+        allowed = (allowed - {"activities", "network_kinds"}) | {"display", "startup_error_guide", "live_captions"}
     allowed.add("registrations")
     extra = set(data) - allowed
     if extra or not NAME.match(str(data.get("name", ""))):
@@ -527,6 +534,9 @@ def _load(path, kind):
     startup_error_guide = data.get("startup_error_guide", False)
     if not isinstance(startup_error_guide, bool):
         raise SelectionError(f"{path}: startup_error_guide must be a boolean")
+    live_captions = data.get("live_captions", False)
+    if not isinstance(live_captions, bool):
+        raise SelectionError(f"{path}: live_captions must be a boolean")
     return Unit(kind=kind, name=data["name"], component=path.parent.name, path=path.parent,
                 depends=list(data.get("modules" if application else "depends", [])),
                 optional=optional,
@@ -536,7 +546,7 @@ def _load(path, kind):
                 configure=_configure_entries(path, data["name"], data.get("configure", [])),
                 options=_option_values(path, data.get("options", {})),
                 display=_display_rule(path, data.get("display")),
-                startup_error_guide=startup_error_guide,
+                startup_error_guide=startup_error_guide, live_captions=live_captions,
                 activities=_activities(path, data.get("activities", {})),
                 handles=_handles(path, data.get("handles", []), data.get("claims", False)),
                 claims=bool(data.get("claims", False)),
@@ -1293,6 +1303,9 @@ def _options(root, product, components, units=(), board=None):
     if (DOOR_TEMPLATES_OPTION in known and displays and (int(displays[0].get("width", 0)) < 440
             or int(displays[0].get("height", 0)) < 300)):
         options.setdefault(DOOR_TEMPLATES_OPTION, False)
+    # AI talk keeps the sentences of an answer and when each is heard only for a theme that shows them so.
+    if AI_TALK_SENTENCES_OPTION in known and any(unit.kind == "theme" and unit.live_captions for unit in units):
+        options.setdefault(AI_TALK_SENTENCES_OPTION, True)
     compact = _without_external_ram(board)
     if options.get(TIRTC_IDLE_STACK_COMPACT) is True:
         if not compact or board.get("target") != "esp32c3" or product.get("tirtc") != {"6.0": "xmini-mini"}:
@@ -1309,7 +1322,10 @@ def _options(root, product, components, units=(), board=None):
                             "TIRTC_SESSION_STACK_9216": True,
                             "AUDIO_RETAIN_I2S_DMA": True,
                             "UI_CAPTURE": False, "MEDIA_TRACE": False, "MEDIA_TRACE_ARRIVALS": False,
-                            "MEDIA_TEST_COMMANDS": False, "MEDIA_SOUND_COMMANDS": False}
+                            "MEDIA_TEST_COMMANDS": False, "MEDIA_SOUND_COMMANDS": False,
+                            # The animated face's 50 KB go to calls and AI conversations;
+                            # the simple face, a few shapes, stands in for it.
+                            "THEME_LCD_FACE": False}
         if not options.get("PORT_MQTT_NATIVE_OVERLAY"):
             compact_defaults["PORT_MQTT_PAYLOAD_ON_DEMAND"] = True
         # Companion bring-up and update run on the network worker's larger stack.

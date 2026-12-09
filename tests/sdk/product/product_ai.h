@@ -20,3 +20,6 @@ void product_ai_fixed_receive(void);
 /* One protocol message from the connected AI peer (a caption, a round mark). */
 void product_ai_peer_message(const char *json);
 void product_ai_stop(uint32_t session);
+/* The stack reports the AI link closed, as a device's does after a stop;
+ * until then the link counts as releasing. */
+void product_ai_closed(void);

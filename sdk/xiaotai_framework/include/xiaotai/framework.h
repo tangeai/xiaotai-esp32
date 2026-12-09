@@ -819,9 +819,10 @@ typedef void (*xiaotai_diag_fn_t)(const xiaotai_reply_t *out);
  *                guard_refusals= last_guard= restart_forced= restart_inline=
  *                settings_refused="; '-' stands for an empty value
  *   "tasks"      "supported=<0|1> count=<n>", then one record per task
- *                "+TASK: name= stack_min_free= priority= core=" from the
- *                system port's xiaotai_task_list() (supported=0 where the
- *                platform keeps no task list) */
+ *                "+TASK: name= stack_min_free= priority= core= stack=" from
+ *                the system port's xiaotai_task_list() (supported=0 where the
+ *                platform keeps no task list; stack=0 where it does not say
+ *                the stack size) */
 xiaotai_err_t xiaotai_diag_register(const char *name, xiaotai_diag_fn_t report);
 /* [owner] One provider by name, or all of them for NULL. */
 void xiaotai_diag_report(const char *name, const xiaotai_reply_t *out);

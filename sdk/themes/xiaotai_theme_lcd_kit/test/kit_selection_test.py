@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""theme_lcd_kit_selection: theme selection for five products and a headless fixture.
+"""theme_lcd_kit_selection: theme selection for six products and a headless fixture.
 
   kit_selection_test.py <tree root>
 
@@ -47,6 +47,8 @@ QVGA = {"pixel": "rgb565", "width": 320, "height": 240, "touch": True}
 # The 3.5-inch panel is native 320x480, rotated to a logical 480x320.
 HVGA = {"pixel": "rgb565", "width": 480, "height": 320, "touch": True}
 WSVGA = {"pixel": "rgb565", "width": 1024, "height": 600, "touch": True}
+# The 1.8-inch AMOLED, used upright.
+AMOLED = {"pixel": "rgb565", "width": 368, "height": 448, "touch": True}
 MONO = {"pixel": "mono1_vlsb", "width": 128, "height": 64}
 
 # name -> (product, board, theme units expected in initialization order)
@@ -67,6 +69,10 @@ PRODUCTS = {
         {"applications": ["companion"],
          "modules": ["theme_mono128", "contacts", "ai_talk", "call", "wechat", "room", "stream", "environment"]},
         board(MONO, external_ram=False), ["theme_mono128"]),
+    "xiaotai-waveshare-c6-amoled": (
+        {"applications": ["companion"],
+         "modules": ["theme_compact", "contacts", "ai_talk", "call", "wechat", "environment", "clock"]},
+        board(AMOLED, external_ram=False), [KIT, "theme_compact"]),
 }
 HEADLESS = ({"applications": ["voice_terminal"], "modules": ["settings", "environment"]},
             board(None, encoding="opus", external_ram=False), [])
@@ -118,22 +124,29 @@ def main(argv):
     check(sorted(kit.needs) == ["display"], f"{KIT} needs display: {kit.needs}")
     check(not kit.start, f"{KIT} has nothing to start")
     check(kit.options == {"UI_LVGL": True}, f"{KIT} switches the LVGL backend on: {kit.options}")
+    check(kit.live_captions and not catalog["theme_mono128"].live_captions,
+          f"{KIT} shows the answer as it is heard, the 128 x 64 theme the state alone")
     check(kit.component == "xiaotai_theme_lcd_kit", f"{KIT} is component xiaotai_theme_lcd_kit: {kit.component}")
     for name in COLOUR_THEMES:
         unit = catalog[name]
         check(list(unit.depends) == ["ui", KIT], f"{name} depends on ui and the kit: {unit.depends}")
         check(unit.options == {"UI_LVGL": True}, f"{name} options: {unit.options}")
-    check(catalog["theme_lcd320"].display == {"pixel": ["rgb565"], "width": [320, 320], "height": [240, 240]},
+    check(catalog["theme_lcd320"].display == {"pixel": ["rgb565"], "width": [320, 479], "height": [240, 478]},
           f"theme_lcd320 display rule: {catalog['theme_lcd320'].display}")
     check(catalog["theme_lcd480"].display == {"pixel": ["rgb565"], "width": [480, 65535],
                                               "height": [320, 65535]},
           f"theme_lcd480 display rule: {catalog['theme_lcd480'].display}")
+    compact = catalog["theme_compact"]
+    check(list(compact.depends) == ["ui", KIT], f"theme_compact depends on ui and the kit: {compact.depends}")
+    check(compact.options == {"UI_LVGL": True, "THEME_LCD_LARGE_TEXT": True}, f"theme_compact options: {compact.options}")
+    check(compact.display == {"pixel": ["rgb565"], "width": [300, 479], "height": [300, 479]},
+          f"theme_compact display rule: {compact.display}")
     registered = {name for name, unit in catalog.items() if unit.kind == "theme" and unit.display is not None}
     for name in sorted(registered):
         dragged = [dep for dep in catalog[name].depends if dep in registered]
         check(not dragged, f"{name} depends on registered themes {dragged}")
 
-    # The five product fixtures and an independent headless extension.
+    # The six product fixtures and an independent headless extension.
     for name, (definition, parts, themes) in {**PRODUCTS, "headless-voice-fixture": HEADLESS}.items():
         try:
             chosen = selection.plan(root, product(name, definition), parts)
@@ -152,7 +165,11 @@ def main(argv):
               f"{name}: LVGL backend {'on' if colour else 'off'} expected: {chosen['options']}")
         check(("xiaotai_theme_lcd_kit" in chosen["components"]) == colour,
               f"{name}: kit component {'built' if colour else 'not built'} expected")
-        for theme in COLOUR_THEMES:
+        # AI talk keeps each sentence's time only where the kit shows the answer as it is heard.
+        timed = colour and "ai_talk" in modules
+        check(("CONFIG_XIAOTAI_AI_TALK_SENTENCES=y" in chosen["options"]) == timed,
+              f"{name}: sentence times {'kept' if timed else 'not kept'} expected: {chosen['options']}")
+        for theme in COLOUR_THEMES + ("theme_compact",):
             component = "xiaotai_" + theme
             check((component in chosen["components"]) == (theme in themes),
                   f"{name}: component {component} {'built' if theme in themes else 'not built'} expected")
@@ -198,12 +215,20 @@ def main(argv):
     for name, definition, parts in (("qvga-on-hvga", p4, p4_board), ("qvga-on-wsvga", wt99, wt99_board)):
         refused(selection, root, product(name, dict(definition, modules=definition["modules"] + ["theme_lcd320"])),
                 parts, "theme theme_lcd320 draws for none of the board's displays")
+    amoled, amoled_board, _ = PRODUCTS["xiaotai-waveshare-c6-amoled"]
+    refused(selection, root, product("large-on-amoled", dict(amoled, modules=["theme_lcd480"] + amoled["modules"][1:])),
+            amoled_board, "theme theme_lcd480 draws for none of the board's displays")
+    # A colour theme without AI talk: nothing for the sentence times to be kept in.
+    silent = selection.plan(root, product("colour-without-ai", dict(amoled, modules=[
+        m for m in amoled["modules"] if m != "ai_talk"])), amoled_board)
+    check("ai_talk" not in silent["modules"] and not any("AI_TALK_SENTENCES" in o for o in silent["options"]),
+          f"colour-without-ai: {silent['modules']} {silent['options']}")
     # A colour theme on the mono panel.
     xmini, xmini_board, _ = PRODUCTS["xiaotai-xmini-c3-v3"]
     refused(selection, root, product("qvga-on-mono", dict(xmini, modules=["theme_lcd320"] + xmini["modules"][1:])),
             xmini_board, "theme theme_lcd320 draws for none of the board's displays")
     # The theme a product names must be selected and draw for the first
-    # display: lcd320 on the 320x240 products, lcd480 on the larger ones.
+    # display: lcd320 from 320x240 up to below 480 wide, lcd480 from 480x320.
     accepted(selection, root, product("named-qvga", dict(s3, parameters={"ui": {"theme": "lcd320"}})), s3_board)
     refused(selection, root, product("named-large", dict(s3, parameters={"ui": {"theme": "lcd480"}})), s3_board,
             "selects no theme unit theme_lcd480")
@@ -219,7 +244,7 @@ def main(argv):
     if failures:
         print(f"FAIL: theme_lcd_kit_selection: {len(failures)} checks failed", flush=True)
         return 1
-    print("PASS: theme_lcd_kit_selection: kit manifest, five product and headless selections, display check "
+    print("PASS: theme_lcd_kit_selection: kit manifest, six product and headless selections, display check "
           "refusals, named themes, CMake requirements", flush=True)
     return 0
 

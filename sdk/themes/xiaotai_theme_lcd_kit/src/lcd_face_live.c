@@ -32,7 +32,7 @@ typedef struct lcd_face_live {
 
 xiaotai_err_t lcd_face_live_start(lcd_state_t *s)
 {
-    if (!s->variant || !(s->variant->features & XIAOTAI_THEME_LCD_EMOTION)) return XIAOTAI_OK;
+    if (!XIAOTAI_THEME_LCD_FACE || !s->variant || !(s->variant->features & XIAOTAI_THEME_LCD_EMOTION)) return XIAOTAI_OK;
     lcd_face_live_t *live = xiaotai_mem_calloc(XIAOTAI_MEM_BULK, 1, sizeof(*live));
     if (!live) return XIAOTAI_ERR_NO_MEM;
     const xiaotai_theme_lcd_actor_t *actor = xiaotai_theme_lcd_actor_select(xiaotai_ui_host_display(s->host));

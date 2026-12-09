@@ -2,200 +2,210 @@
  "about": "Manifests each lock was solved from: scripts/dependency_lock_inputs.py",
  "locks": {
   "profiles/dependency-locks/idf5.5/xiaotai-cores3-lite-native.lock": {
-   "manifest_hash": "843d4a6b5dac4fc297e4eab4b8af379a3b77649741d42b965738c557e15d3f13",
+   "manifest_hash": "a0e70597e801616e9d7ef39aff730e8dfac967085944036b5099a511eb7edbb9",
    "manifests": {
     "profiles/xiaotai-cores3-lite-idf5.5-native.yml": "0ec9a3ec5df5384c12fe72c7eb469247b20072d37168e9717f29e52556d6bd38",
     "sdk/parts/xiaotai_part_audio/idf_component.yml": "539710f3e380e5df7814ca7d352db9718dd652e3599402cdc0e7a199a0150cf4",
     "sdk/parts/xiaotai_part_panel_ili9341/idf_component.yml": "16b430ebc44161dcd637a627d4ea8a9540e02686f41c21d84c9ce8ef94b4fb43",
     "sdk/parts/xiaotai_part_touch_ft5x06/idf_component.yml": "149750a3aa933c28f0783cb7c0be9de7d0e591d0efa688e8aa8e44f5a35e9508",
-    "sdk/xiaotai_media/idf_component.yml": "fb757ba98c8a0e672298983e7f4d067e4fb03629cb1a63856173df941308bbd7",
+    "sdk/xiaotai_media/idf_component.yml": "73402ca63eb86419717cdd92cb3306cc13e06df116e89412c1f33835eedf7835",
     "sdk/xiaotai_video/idf_component.yml": "4e8bbfc44f198853ff5fb226653614ed0ef71b6782559efbfcb89cc82ee2dc2e",
     "sdk/xiaotai_ui/idf_component.yml": "46acd86f00972b5ff703a4928ea3ee0adbe6537332030c50a26646542e78c5bc",
     "sdk/xiaotai_wake/idf_component.yml": "1896e588419bb1af74c3dbd41a9adeefb3c00606d40f2739fb8944c07ec1e5ba"
    }
   },
   "profiles/dependency-locks/idf5.5/xiaotai-szpi-s3-native.lock": {
-   "manifest_hash": "99cd210f343c1f3c0bba3967864938c428190993c4775ebfbb1664a719341aa6",
+   "manifest_hash": "51c41a6664a357c9977fbeac375654d128e319e808631ca78065dae1b8fc6a67",
    "manifests": {
     "profiles/xiaotai-szpi-s3-idf5.5-native.yml": "0ec9a3ec5df5384c12fe72c7eb469247b20072d37168e9717f29e52556d6bd38",
     "sdk/parts/xiaotai_part_audio/idf_component.yml": "539710f3e380e5df7814ca7d352db9718dd652e3599402cdc0e7a199a0150cf4",
     "sdk/parts/xiaotai_part_touch_ft5x06/idf_component.yml": "149750a3aa933c28f0783cb7c0be9de7d0e591d0efa688e8aa8e44f5a35e9508",
-    "sdk/xiaotai_media/idf_component.yml": "fb757ba98c8a0e672298983e7f4d067e4fb03629cb1a63856173df941308bbd7",
+    "sdk/xiaotai_media/idf_component.yml": "73402ca63eb86419717cdd92cb3306cc13e06df116e89412c1f33835eedf7835",
     "sdk/xiaotai_video/idf_component.yml": "4e8bbfc44f198853ff5fb226653614ed0ef71b6782559efbfcb89cc82ee2dc2e",
     "sdk/xiaotai_ui/idf_component.yml": "46acd86f00972b5ff703a4928ea3ee0adbe6537332030c50a26646542e78c5bc",
     "sdk/xiaotai_wake/idf_component.yml": "1896e588419bb1af74c3dbd41a9adeefb3c00606d40f2739fb8944c07ec1e5ba"
    }
   },
   "profiles/dependency-locks/idf5.5/xiaotai-waveshare-p4-rev3-native.lock": {
-   "manifest_hash": "487a9db282c6f267f2b7268ace979a666a42e2985c04a714d35b0d3f1dc85bc5",
+   "manifest_hash": "44ea8739fcf99a973343c11c80beb0461458294b13c251373ba078e4ec30b36b",
    "manifests": {
     "profiles/xiaotai-waveshare-p4-rev3-idf5.5-native.yml": "4bd7aec2eb766006c6141243920f16c6d82f4cade73dd71130fcc2fc83f90ccc",
     "sdk/parts/xiaotai_part_audio/idf_component.yml": "539710f3e380e5df7814ca7d352db9718dd652e3599402cdc0e7a199a0150cf4",
     "sdk/parts/xiaotai_part_panel_st7796/idf_component.yml": "7ae1b7805833b3eb1b6417d42f9de6094cb69080a088be99c65bc8a19b2a4edc",
     "sdk/parts/xiaotai_part_touch_ft5x06/idf_component.yml": "149750a3aa933c28f0783cb7c0be9de7d0e591d0efa688e8aa8e44f5a35e9508",
     "sdk/parts/xiaotai_part_coprocessor/idf_component.yml": "542d6d2b0f5ef56a0cfb34a6999ef0e246465881142023595bbe855ceb8386df",
-    "sdk/xiaotai_media/idf_component.yml": "fb757ba98c8a0e672298983e7f4d067e4fb03629cb1a63856173df941308bbd7",
+    "sdk/xiaotai_media/idf_component.yml": "73402ca63eb86419717cdd92cb3306cc13e06df116e89412c1f33835eedf7835",
     "sdk/xiaotai_video/idf_component.yml": "4e8bbfc44f198853ff5fb226653614ed0ef71b6782559efbfcb89cc82ee2dc2e",
     "sdk/xiaotai_ui/idf_component.yml": "46acd86f00972b5ff703a4928ea3ee0adbe6537332030c50a26646542e78c5bc",
     "sdk/xiaotai_wake/idf_component.yml": "1896e588419bb1af74c3dbd41a9adeefb3c00606d40f2739fb8944c07ec1e5ba"
    }
   },
   "profiles/dependency-locks/idf5.5/xiaotai-wt99p461-s1-1v1-native.lock": {
-   "manifest_hash": "80128c66c9b0fbf06b5d09222c3903f08e3d0c634ba3eb875887d940055a22ed",
+   "manifest_hash": "081ec53a1257ff43ea284b35a91379faadc7e3020d0ae171035428c7da52dba9",
    "manifests": {
     "profiles/xiaotai-wt99p461-s1-1v1-idf5.5-native.yml": "a381bd8cb433d8d80e3c2a34b827d319ed0a68d46800249ddc31acea567bf758",
     "sdk/parts/xiaotai_part_audio/idf_component.yml": "539710f3e380e5df7814ca7d352db9718dd652e3599402cdc0e7a199a0150cf4",
     "sdk/parts/xiaotai_part_touch_gt911/idf_component.yml": "0b39c9da100b2afa72e9385292c8bb51aa92d40916a9f604b8de64ac7c6d36df",
     "sdk/parts/xiaotai_part_coprocessor/idf_component.yml": "542d6d2b0f5ef56a0cfb34a6999ef0e246465881142023595bbe855ceb8386df",
-    "sdk/xiaotai_media/idf_component.yml": "fb757ba98c8a0e672298983e7f4d067e4fb03629cb1a63856173df941308bbd7",
+    "sdk/xiaotai_media/idf_component.yml": "73402ca63eb86419717cdd92cb3306cc13e06df116e89412c1f33835eedf7835",
     "sdk/xiaotai_video/idf_component.yml": "4e8bbfc44f198853ff5fb226653614ed0ef71b6782559efbfcb89cc82ee2dc2e",
     "sdk/xiaotai_ui/idf_component.yml": "46acd86f00972b5ff703a4928ea3ee0adbe6537332030c50a26646542e78c5bc",
     "sdk/xiaotai_wake/idf_component.yml": "1896e588419bb1af74c3dbd41a9adeefb3c00606d40f2739fb8944c07ec1e5ba"
    }
   },
   "profiles/dependency-locks/idf6.1/xiaotai-cores3-lite-native.lock": {
-   "manifest_hash": "843d4a6b5dac4fc297e4eab4b8af379a3b77649741d42b965738c557e15d3f13",
+   "manifest_hash": "a0e70597e801616e9d7ef39aff730e8dfac967085944036b5099a511eb7edbb9",
    "manifests": {
     "profiles/xiaotai-cores3-lite-idf6.1-native.yml": "0ec9a3ec5df5384c12fe72c7eb469247b20072d37168e9717f29e52556d6bd38",
     "sdk/parts/xiaotai_part_audio/idf_component.yml": "539710f3e380e5df7814ca7d352db9718dd652e3599402cdc0e7a199a0150cf4",
     "sdk/parts/xiaotai_part_panel_ili9341/idf_component.yml": "16b430ebc44161dcd637a627d4ea8a9540e02686f41c21d84c9ce8ef94b4fb43",
     "sdk/parts/xiaotai_part_touch_ft5x06/idf_component.yml": "149750a3aa933c28f0783cb7c0be9de7d0e591d0efa688e8aa8e44f5a35e9508",
-    "sdk/xiaotai_media/idf_component.yml": "fb757ba98c8a0e672298983e7f4d067e4fb03629cb1a63856173df941308bbd7",
+    "sdk/xiaotai_media/idf_component.yml": "73402ca63eb86419717cdd92cb3306cc13e06df116e89412c1f33835eedf7835",
     "sdk/xiaotai_video/idf_component.yml": "4e8bbfc44f198853ff5fb226653614ed0ef71b6782559efbfcb89cc82ee2dc2e",
     "sdk/xiaotai_ui/idf_component.yml": "46acd86f00972b5ff703a4928ea3ee0adbe6537332030c50a26646542e78c5bc",
     "sdk/xiaotai_wake/idf_component.yml": "1896e588419bb1af74c3dbd41a9adeefb3c00606d40f2739fb8944c07ec1e5ba"
    }
   },
   "profiles/dependency-locks/idf6.1/xiaotai-jc1060f570c-native.lock": {
-   "manifest_hash": "9c87335c004498819207909c842211bba8d55ac12167877e797eef29fbb90024",
+   "manifest_hash": "3a61e7de34ef0b78306af16ad893716c47622ec6c7f1769666dc052b0de123ac",
    "manifests": {
     "profiles/xiaotai-jc1060f570c-idf6.1-native.yml": "a5dce93871be85ce9ee63f700086833b02f5ddcb42a9ac92d8d8c4c45e7af106",
     "sdk/parts/xiaotai_part_audio/idf_component.yml": "539710f3e380e5df7814ca7d352db9718dd652e3599402cdc0e7a199a0150cf4",
     "sdk/parts/xiaotai_part_touch_gt911/idf_component.yml": "0b39c9da100b2afa72e9385292c8bb51aa92d40916a9f604b8de64ac7c6d36df",
-    "sdk/xiaotai_media/idf_component.yml": "fb757ba98c8a0e672298983e7f4d067e4fb03629cb1a63856173df941308bbd7",
+    "sdk/xiaotai_media/idf_component.yml": "73402ca63eb86419717cdd92cb3306cc13e06df116e89412c1f33835eedf7835",
     "sdk/xiaotai_video/idf_component.yml": "4e8bbfc44f198853ff5fb226653614ed0ef71b6782559efbfcb89cc82ee2dc2e",
     "sdk/xiaotai_ui/idf_component.yml": "46acd86f00972b5ff703a4928ea3ee0adbe6537332030c50a26646542e78c5bc",
     "sdk/xiaotai_wake/idf_component.yml": "1896e588419bb1af74c3dbd41a9adeefb3c00606d40f2739fb8944c07ec1e5ba"
    }
   },
   "profiles/dependency-locks/idf6.1/xiaotai-szpi-s3-native.lock": {
-   "manifest_hash": "99cd210f343c1f3c0bba3967864938c428190993c4775ebfbb1664a719341aa6",
+   "manifest_hash": "51c41a6664a357c9977fbeac375654d128e319e808631ca78065dae1b8fc6a67",
    "manifests": {
     "profiles/xiaotai-szpi-s3-idf6.1-native.yml": "0ec9a3ec5df5384c12fe72c7eb469247b20072d37168e9717f29e52556d6bd38",
     "sdk/parts/xiaotai_part_audio/idf_component.yml": "539710f3e380e5df7814ca7d352db9718dd652e3599402cdc0e7a199a0150cf4",
     "sdk/parts/xiaotai_part_touch_ft5x06/idf_component.yml": "149750a3aa933c28f0783cb7c0be9de7d0e591d0efa688e8aa8e44f5a35e9508",
-    "sdk/xiaotai_media/idf_component.yml": "fb757ba98c8a0e672298983e7f4d067e4fb03629cb1a63856173df941308bbd7",
+    "sdk/xiaotai_media/idf_component.yml": "73402ca63eb86419717cdd92cb3306cc13e06df116e89412c1f33835eedf7835",
     "sdk/xiaotai_video/idf_component.yml": "4e8bbfc44f198853ff5fb226653614ed0ef71b6782559efbfcb89cc82ee2dc2e",
     "sdk/xiaotai_ui/idf_component.yml": "46acd86f00972b5ff703a4928ea3ee0adbe6537332030c50a26646542e78c5bc",
     "sdk/xiaotai_wake/idf_component.yml": "1896e588419bb1af74c3dbd41a9adeefb3c00606d40f2739fb8944c07ec1e5ba"
    }
   },
+  "profiles/dependency-locks/idf6.1/xiaotai-waveshare-c6-amoled-native.lock": {
+   "manifest_hash": "067f4952f2cda4c2b6920fe52e18f70457ac6aa918bdaa6aa887f4a729844c25",
+   "manifests": {
+    "profiles/xiaotai-waveshare-c6-amoled-idf6.1-native.yml": "e3e09674e2057d498fafa3d9fab5af0c071f2e9a7923ddfcfafdb7d27468a5c4",
+    "sdk/parts/xiaotai_part_audio/idf_component.yml": "539710f3e380e5df7814ca7d352db9718dd652e3599402cdc0e7a199a0150cf4",
+    "sdk/parts/xiaotai_part_panel_co5300/idf_component.yml": "7255e9bfe4915bf5e9939d55e96540af2389a5cc58c7406e3d96ca4836930a97",
+    "sdk/xiaotai_media/idf_component.yml": "73402ca63eb86419717cdd92cb3306cc13e06df116e89412c1f33835eedf7835",
+    "sdk/xiaotai_ui/idf_component.yml": "46acd86f00972b5ff703a4928ea3ee0adbe6537332030c50a26646542e78c5bc"
+   }
+  },
   "profiles/dependency-locks/idf6.1/xiaotai-waveshare-p4-rev3-native.lock": {
-   "manifest_hash": "487a9db282c6f267f2b7268ace979a666a42e2985c04a714d35b0d3f1dc85bc5",
+   "manifest_hash": "44ea8739fcf99a973343c11c80beb0461458294b13c251373ba078e4ec30b36b",
    "manifests": {
     "profiles/xiaotai-waveshare-p4-rev3-idf6.1-native.yml": "4bd7aec2eb766006c6141243920f16c6d82f4cade73dd71130fcc2fc83f90ccc",
     "sdk/parts/xiaotai_part_audio/idf_component.yml": "539710f3e380e5df7814ca7d352db9718dd652e3599402cdc0e7a199a0150cf4",
     "sdk/parts/xiaotai_part_panel_st7796/idf_component.yml": "7ae1b7805833b3eb1b6417d42f9de6094cb69080a088be99c65bc8a19b2a4edc",
     "sdk/parts/xiaotai_part_touch_ft5x06/idf_component.yml": "149750a3aa933c28f0783cb7c0be9de7d0e591d0efa688e8aa8e44f5a35e9508",
     "sdk/parts/xiaotai_part_coprocessor/idf_component.yml": "542d6d2b0f5ef56a0cfb34a6999ef0e246465881142023595bbe855ceb8386df",
-    "sdk/xiaotai_media/idf_component.yml": "fb757ba98c8a0e672298983e7f4d067e4fb03629cb1a63856173df941308bbd7",
+    "sdk/xiaotai_media/idf_component.yml": "73402ca63eb86419717cdd92cb3306cc13e06df116e89412c1f33835eedf7835",
     "sdk/xiaotai_video/idf_component.yml": "4e8bbfc44f198853ff5fb226653614ed0ef71b6782559efbfcb89cc82ee2dc2e",
     "sdk/xiaotai_ui/idf_component.yml": "46acd86f00972b5ff703a4928ea3ee0adbe6537332030c50a26646542e78c5bc",
     "sdk/xiaotai_wake/idf_component.yml": "1896e588419bb1af74c3dbd41a9adeefb3c00606d40f2739fb8944c07ec1e5ba"
    }
   },
   "profiles/dependency-locks/idf6.1/xiaotai-wt99p461-s1-1v1-native.lock": {
-   "manifest_hash": "6f0d5f5186ea54e3dc7abc3a8ede8e8f2a7c5c968be88b0d861faba62701c0ee",
+   "manifest_hash": "940917eb14a9be96970ad6123192bfa83ccc5f6c591163c83a419d48f23231df",
    "manifests": {
     "profiles/xiaotai-wt99p461-s1-1v1-idf6.1-native.yml": "183b3dd68b1699c3c928b5e2caa83042da009a1b84c54f2e85d7693b91d6c14a",
     "sdk/parts/xiaotai_part_audio/idf_component.yml": "539710f3e380e5df7814ca7d352db9718dd652e3599402cdc0e7a199a0150cf4",
     "sdk/parts/xiaotai_part_touch_gt911/idf_component.yml": "0b39c9da100b2afa72e9385292c8bb51aa92d40916a9f604b8de64ac7c6d36df",
     "sdk/parts/xiaotai_part_coprocessor/idf_component.yml": "542d6d2b0f5ef56a0cfb34a6999ef0e246465881142023595bbe855ceb8386df",
-    "sdk/xiaotai_media/idf_component.yml": "fb757ba98c8a0e672298983e7f4d067e4fb03629cb1a63856173df941308bbd7",
+    "sdk/xiaotai_media/idf_component.yml": "73402ca63eb86419717cdd92cb3306cc13e06df116e89412c1f33835eedf7835",
     "sdk/xiaotai_video/idf_component.yml": "4e8bbfc44f198853ff5fb226653614ed0ef71b6782559efbfcb89cc82ee2dc2e",
     "sdk/xiaotai_ui/idf_component.yml": "46acd86f00972b5ff703a4928ea3ee0adbe6537332030c50a26646542e78c5bc",
     "sdk/xiaotai_wake/idf_component.yml": "1896e588419bb1af74c3dbd41a9adeefb3c00606d40f2739fb8944c07ec1e5ba"
    }
   },
   "profiles/dependency-locks/xiaotai-cores3-lite-native.lock": {
-   "manifest_hash": "843d4a6b5dac4fc297e4eab4b8af379a3b77649741d42b965738c557e15d3f13",
+   "manifest_hash": "a0e70597e801616e9d7ef39aff730e8dfac967085944036b5099a511eb7edbb9",
    "manifests": {
     "profiles/xiaotai-cores3-lite-native.yml": "0ec9a3ec5df5384c12fe72c7eb469247b20072d37168e9717f29e52556d6bd38",
     "sdk/parts/xiaotai_part_audio/idf_component.yml": "539710f3e380e5df7814ca7d352db9718dd652e3599402cdc0e7a199a0150cf4",
     "sdk/parts/xiaotai_part_panel_ili9341/idf_component.yml": "16b430ebc44161dcd637a627d4ea8a9540e02686f41c21d84c9ce8ef94b4fb43",
     "sdk/parts/xiaotai_part_touch_ft5x06/idf_component.yml": "149750a3aa933c28f0783cb7c0be9de7d0e591d0efa688e8aa8e44f5a35e9508",
-    "sdk/xiaotai_media/idf_component.yml": "fb757ba98c8a0e672298983e7f4d067e4fb03629cb1a63856173df941308bbd7",
+    "sdk/xiaotai_media/idf_component.yml": "73402ca63eb86419717cdd92cb3306cc13e06df116e89412c1f33835eedf7835",
     "sdk/xiaotai_video/idf_component.yml": "4e8bbfc44f198853ff5fb226653614ed0ef71b6782559efbfcb89cc82ee2dc2e",
     "sdk/xiaotai_ui/idf_component.yml": "46acd86f00972b5ff703a4928ea3ee0adbe6537332030c50a26646542e78c5bc",
     "sdk/xiaotai_wake/idf_component.yml": "1896e588419bb1af74c3dbd41a9adeefb3c00606d40f2739fb8944c07ec1e5ba"
    }
   },
   "profiles/dependency-locks/xiaotai-szpi-s3--no-video.lock": {
-   "manifest_hash": "f4b0a2ade365a678adc3534f517410789b822dc73ce97cbcc363a6c975d7102b",
+   "manifest_hash": "778476d8331b6d44fc07a4a033332c76cf97cc2acd3b36bb44b448e360185a38",
    "manifests": {
     "profiles/xiaotai-szpi-s3-native.yml": "0ec9a3ec5df5384c12fe72c7eb469247b20072d37168e9717f29e52556d6bd38",
     "sdk/parts/xiaotai_part_audio/idf_component.yml": "539710f3e380e5df7814ca7d352db9718dd652e3599402cdc0e7a199a0150cf4",
     "sdk/parts/xiaotai_part_touch_ft5x06/idf_component.yml": "149750a3aa933c28f0783cb7c0be9de7d0e591d0efa688e8aa8e44f5a35e9508",
-    "sdk/xiaotai_media/idf_component.yml": "fb757ba98c8a0e672298983e7f4d067e4fb03629cb1a63856173df941308bbd7",
+    "sdk/xiaotai_media/idf_component.yml": "73402ca63eb86419717cdd92cb3306cc13e06df116e89412c1f33835eedf7835",
     "sdk/xiaotai_ui/idf_component.yml": "46acd86f00972b5ff703a4928ea3ee0adbe6537332030c50a26646542e78c5bc",
     "sdk/xiaotai_wake/idf_component.yml": "1896e588419bb1af74c3dbd41a9adeefb3c00606d40f2739fb8944c07ec1e5ba"
    }
   },
   "profiles/dependency-locks/xiaotai-szpi-s3-native.lock": {
-   "manifest_hash": "99cd210f343c1f3c0bba3967864938c428190993c4775ebfbb1664a719341aa6",
+   "manifest_hash": "51c41a6664a357c9977fbeac375654d128e319e808631ca78065dae1b8fc6a67",
    "manifests": {
     "profiles/xiaotai-szpi-s3-native.yml": "0ec9a3ec5df5384c12fe72c7eb469247b20072d37168e9717f29e52556d6bd38",
     "sdk/parts/xiaotai_part_audio/idf_component.yml": "539710f3e380e5df7814ca7d352db9718dd652e3599402cdc0e7a199a0150cf4",
     "sdk/parts/xiaotai_part_touch_ft5x06/idf_component.yml": "149750a3aa933c28f0783cb7c0be9de7d0e591d0efa688e8aa8e44f5a35e9508",
-    "sdk/xiaotai_media/idf_component.yml": "fb757ba98c8a0e672298983e7f4d067e4fb03629cb1a63856173df941308bbd7",
+    "sdk/xiaotai_media/idf_component.yml": "73402ca63eb86419717cdd92cb3306cc13e06df116e89412c1f33835eedf7835",
     "sdk/xiaotai_video/idf_component.yml": "4e8bbfc44f198853ff5fb226653614ed0ef71b6782559efbfcb89cc82ee2dc2e",
     "sdk/xiaotai_ui/idf_component.yml": "46acd86f00972b5ff703a4928ea3ee0adbe6537332030c50a26646542e78c5bc",
     "sdk/xiaotai_wake/idf_component.yml": "1896e588419bb1af74c3dbd41a9adeefb3c00606d40f2739fb8944c07ec1e5ba"
    }
   },
   "profiles/dependency-locks/xiaotai-waveshare-p4-rev3-native.lock": {
-   "manifest_hash": "487a9db282c6f267f2b7268ace979a666a42e2985c04a714d35b0d3f1dc85bc5",
+   "manifest_hash": "44ea8739fcf99a973343c11c80beb0461458294b13c251373ba078e4ec30b36b",
    "manifests": {
     "profiles/xiaotai-waveshare-p4-rev3-native.yml": "4bd7aec2eb766006c6141243920f16c6d82f4cade73dd71130fcc2fc83f90ccc",
     "sdk/parts/xiaotai_part_audio/idf_component.yml": "539710f3e380e5df7814ca7d352db9718dd652e3599402cdc0e7a199a0150cf4",
     "sdk/parts/xiaotai_part_panel_st7796/idf_component.yml": "7ae1b7805833b3eb1b6417d42f9de6094cb69080a088be99c65bc8a19b2a4edc",
     "sdk/parts/xiaotai_part_touch_ft5x06/idf_component.yml": "149750a3aa933c28f0783cb7c0be9de7d0e591d0efa688e8aa8e44f5a35e9508",
     "sdk/parts/xiaotai_part_coprocessor/idf_component.yml": "542d6d2b0f5ef56a0cfb34a6999ef0e246465881142023595bbe855ceb8386df",
-    "sdk/xiaotai_media/idf_component.yml": "fb757ba98c8a0e672298983e7f4d067e4fb03629cb1a63856173df941308bbd7",
+    "sdk/xiaotai_media/idf_component.yml": "73402ca63eb86419717cdd92cb3306cc13e06df116e89412c1f33835eedf7835",
     "sdk/xiaotai_video/idf_component.yml": "4e8bbfc44f198853ff5fb226653614ed0ef71b6782559efbfcb89cc82ee2dc2e",
     "sdk/xiaotai_ui/idf_component.yml": "46acd86f00972b5ff703a4928ea3ee0adbe6537332030c50a26646542e78c5bc",
     "sdk/xiaotai_wake/idf_component.yml": "1896e588419bb1af74c3dbd41a9adeefb3c00606d40f2739fb8944c07ec1e5ba"
    }
   },
   "profiles/dependency-locks/xiaotai-wt9932p4c61-tiny-native.lock": {
-   "manifest_hash": "eac923e959ae9d2c2c8d93552196886cf654a2e81d18b90590657e7fa41debba",
+   "manifest_hash": "2cf3881990f0508a8476e581b9b0f048cf11f3e69a55892f2255ed821b31bca9",
    "manifests": {
     "profiles/xiaotai-wt9932p4c61-tiny-native.yml": "1b0f84db91d08e79ae46c3d29eb4cb6755fb9064a8e3b86ca6990d2f5f056192",
     "sdk/parts/xiaotai_part_audio/idf_component.yml": "539710f3e380e5df7814ca7d352db9718dd652e3599402cdc0e7a199a0150cf4",
     "sdk/parts/xiaotai_part_coprocessor/idf_component.yml": "542d6d2b0f5ef56a0cfb34a6999ef0e246465881142023595bbe855ceb8386df",
-    "sdk/xiaotai_media/idf_component.yml": "fb757ba98c8a0e672298983e7f4d067e4fb03629cb1a63856173df941308bbd7",
+    "sdk/xiaotai_media/idf_component.yml": "73402ca63eb86419717cdd92cb3306cc13e06df116e89412c1f33835eedf7835",
     "sdk/xiaotai_video/idf_component.yml": "4e8bbfc44f198853ff5fb226653614ed0ef71b6782559efbfcb89cc82ee2dc2e"
    }
   },
   "profiles/dependency-locks/xiaotai-wt99p461-s1-1v1-native.lock": {
-   "manifest_hash": "3b71c96ecd682ad8d64972ae4b351513702f094b4dc5bd60498e30efa73f0197",
+   "manifest_hash": "adbf062e68bc0050328dd1627e68b0ffad7fefdff5b9c3c965aa66bc5f0011b8",
    "manifests": {
     "profiles/xiaotai-wt99p461-s1-1v1-native.yml": "1b0f84db91d08e79ae46c3d29eb4cb6755fb9064a8e3b86ca6990d2f5f056192",
     "sdk/parts/xiaotai_part_audio/idf_component.yml": "539710f3e380e5df7814ca7d352db9718dd652e3599402cdc0e7a199a0150cf4",
     "sdk/parts/xiaotai_part_touch_gt911/idf_component.yml": "0b39c9da100b2afa72e9385292c8bb51aa92d40916a9f604b8de64ac7c6d36df",
     "sdk/parts/xiaotai_part_coprocessor/idf_component.yml": "542d6d2b0f5ef56a0cfb34a6999ef0e246465881142023595bbe855ceb8386df",
-    "sdk/xiaotai_media/idf_component.yml": "fb757ba98c8a0e672298983e7f4d067e4fb03629cb1a63856173df941308bbd7",
+    "sdk/xiaotai_media/idf_component.yml": "73402ca63eb86419717cdd92cb3306cc13e06df116e89412c1f33835eedf7835",
     "sdk/xiaotai_video/idf_component.yml": "4e8bbfc44f198853ff5fb226653614ed0ef71b6782559efbfcb89cc82ee2dc2e",
     "sdk/xiaotai_ui/idf_component.yml": "46acd86f00972b5ff703a4928ea3ee0adbe6537332030c50a26646542e78c5bc",
     "sdk/xiaotai_wake/idf_component.yml": "1896e588419bb1af74c3dbd41a9adeefb3c00606d40f2739fb8944c07ec1e5ba"
    }
   },
   "profiles/dependency-locks/xiaotai-xmini-c3-v3-native.lock": {
-   "manifest_hash": "9a34a346f54ebcf64dabf33f9eb13b2847b6068d50e30233cb6483f79c8bf22c",
+   "manifest_hash": "3603b5329e9293638f9adf3e8743374cce6b7affccafdbd7fea2ecef0dc4ef90",
    "manifests": {
     "profiles/xiaotai-xmini-c3-v3-native.yml": "4310f5a6e4019f27707d1b318972f01c2e96a5bac95017addeebdfa2bc75d2e2",
     "sdk/parts/xiaotai_part_audio/idf_component.yml": "539710f3e380e5df7814ca7d352db9718dd652e3599402cdc0e7a199a0150cf4",
-    "sdk/xiaotai_media/idf_component.yml": "fb757ba98c8a0e672298983e7f4d067e4fb03629cb1a63856173df941308bbd7",
+    "sdk/xiaotai_media/idf_component.yml": "73402ca63eb86419717cdd92cb3306cc13e06df116e89412c1f33835eedf7835",
     "sdk/xiaotai_ui/idf_component.yml": "46acd86f00972b5ff703a4928ea3ee0adbe6537332030c50a26646542e78c5bc"
    }
   }

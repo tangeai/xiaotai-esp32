@@ -214,7 +214,9 @@ xiaotai_err_t companion_aux_init(void)
          .icon = XIAOTAI_ICON_PULSE},
     };
     xiaotai_err_t err = XIAOTAI_OK;
-    for (size_t i = 0; err == XIAOTAI_OK && i < COUNT(pages); ++i) err = companion_page_register(&pages[i]);
+    /* The first two are the expression pages. */
+    for (size_t i = companion.config.expression_off ? 2U : 0U; err == XIAOTAI_OK && i < COUNT(pages); ++i)
+        err = companion_page_register(&pages[i]);
     if (err == XIAOTAI_OK) err = xiaotai_intent_handle_ex(XIAOTAI_INTENT_APP_COMPANION_EMOTION, choose_emotion, NULL, XIAOTAI_INTENT_LOCAL);
     if (err == XIAOTAI_OK) err = xiaotai_intent_handle_ex(XIAOTAI_INTENT_APP_COMPANION_EMOTION_APPLY, store_emotion, NULL, XIAOTAI_INTENT_LOCAL);
     if (err == XIAOTAI_OK) err = xiaotai_intent_handle_ex(LEAVE_NETWORK_INTENT, ask_leave_network, NULL, XIAOTAI_INTENT_LOCAL);

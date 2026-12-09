@@ -184,7 +184,8 @@ Display::Display(xiaotai_display_desc_t desc)
         if (a->x + a->width > w || a->y + a->height > h) return XIAOTAI_ERR_INVALID_ARG;
         const bool whole = !a->x && !a->y && a->width == w && a->height == h;
         if ((!whole && (cfg.render == XIAOTAI_RENDER_SCANOUT || cfg.pixel == XIAOTAI_PIXEL_MONO1_VLSB)) ||
-            ((cfg.flags & XIAOTAI_DISPLAY_EVEN_AREAS) && ((a->x | a->width) & 1)))
+            ((cfg.flags & XIAOTAI_DISPLAY_EVEN_AREAS) && ((a->x | a->width) & 1)) ||
+            ((cfg.flags & XIAOTAI_DISPLAY_EVEN_ROWS) && ((a->y | a->height) & 1)))
             return XIAOTAI_ERR_INVALID_ARG;
         if (d.present_result != XIAOTAI_OK) return d.present_result;
         d.visible_buffer = -1;

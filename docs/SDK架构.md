@@ -57,7 +57,7 @@
 | `ui` | `xiaotai_ui` | 视图、主题选择、触摸和导航键 | `eventlog`、`at` |
 | `feedback` | `xiaotai_feedback` | 状态到灯、振动、提示音（表驱动） | `media`、`eventlog`、`at` |
 | `interaction` | `xiaotai_interaction` | 按键、旋钮手势到意图（表驱动） | `eventlog`、`at` |
-| `theme_lcd320`、`theme_lcd480`、`theme_mono128` | `sdk/themes/` 下同名组件 | 界面主题，按显示描述符匹配 | `ui` |
+| `theme_lcd320`、`theme_lcd480`、`theme_compact`、`theme_mono128` | `sdk/themes/` 下同名组件 | 界面主题，按显示描述符匹配 | `ui` |
 
 接入流式声音时，由模块声明编码和采样率，板包只提供音频输出零件。具体调用顺序和失败处理见[流式声音接入](功能/流式声音.md)。
 
@@ -175,7 +175,7 @@
 | 静默 `xiaotai_quiesce_begin` / `_end`、守卫 `xiaotai_quiesce_guard_register` | 维护操作开始前收回当前活动、拒绝新活动和设置修改；登记的守卫可以否决（例如房间还在释放预约）。原因词有宏：`XIAOTAI_QUIESCE_COPROCESSOR`、`_ENVIRONMENT`、`_PROVISIONING`、`_BINDING`，守卫和它们比较 |
 | 有序重启 `xiaotai_restart_request` / `_hold` / `_release`，意图 `system.restart` | 静默（守卫最多等 10 秒）→ 等重启保持全部放开 → 发 `system.restarting` → 延时 → 在所有者任务上冲刷设置（框架自己的存储用 `xiaotai_kv_flush`）→ 在一个栈放内部内存的短任务上调 `xiaotai_restart()`（有协处理器的板子不在外部内存的栈上走重启路径；建不了任务时退回所有者任务并计数）。调用者可以把自己的静默票交给重启，中间不留空隙 |
 | 设置 `xiaotai_setting_register` 等 | 自动持久化，自动进设置界面和 `AT+SET`。存放位置由设置存储决定：身份引擎在 init 里装上偏好服务（`xiaotai/preferences.h`，旧固件的存放位置照用）；没有时框架自己存在 `xt_settings`。静默期间修改返回 `XIAOTAI_ERR_BUSY` |
-| 指令 `xiaotai_command_register`、诊断 `xiaotai_diag_register` | 指令行只按空格和制表符分词，最长 767 个字符、12 个词。框架自己登记两个诊断段：`framework`（一行所有者栈、队列峰值和溢出、前台应用、活动、被拒的视图；一条 `+FRAMEWORK-RESTART:` 记录静默和重启；空值写 `-`）和 `tasks`（`supported= count=`，再每个任务一条 `+TASK: name= stack_min_free= priority= core=`，取自系统端口的 `xiaotai_task_list()`） |
+| 指令 `xiaotai_command_register`、诊断 `xiaotai_diag_register` | 指令行只按空格和制表符分词，最长 767 个字符、12 个词。框架自己登记两个诊断段：`framework`（一行所有者栈、队列峰值和溢出、前台应用、活动、被拒的视图；一条 `+FRAMEWORK-RESTART:` 记录静默和重启；空值写 `-`）和 `tasks`（`supported= count=`，再每个任务一条 `+TASK: name= stack_min_free= priority= core= stack=`，取自系统端口的 `xiaotai_task_list()`；`stack=` 是栈的大小，平台不报时为 0） |
 
 所有者任务的栈和队列是构建期选项（`xiaotai/framework_config.h`）：有外部内存 24576 字节、没有 6144 字节（BULK），队列 32 条；每个处理函数连同它调的东西最多用 3072 字节栈，更大的缓冲从 BULK 申请。各登记表的容量也是选项，超出时 init 返回 `XIAOTAI_ERR_NO_MEM`，启动失败而不是悄悄丢掉。
 

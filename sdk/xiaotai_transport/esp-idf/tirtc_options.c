@@ -5,6 +5,9 @@
 
 #include "tirtc_internal.h"
 #include "xiaotai/hal.h"
+#if defined(XIAOTAI_TIRTC_THREAD_ROLES)
+#include "tirtc_thread_stack.h"
+#endif
 
 /* The worker is the sole caller of the SDK lifecycle. */
 static bool s_initialized;
@@ -79,6 +82,10 @@ xiaotai_err_t xiaotai_rtc_start(const xiaotai_rtc_start_t *config, int *detail)
     if (!rc && config->connect_cache != XIAOTAI_TRANSPORT_STACK_DEFAULT)
         rc = TiRtcSetOption(TIRTC_OPT_CONNECT_CACHE, &cache, sizeof(cache));
     if (rc) return with_detail(rc, detail);
+#if TIRTC_SDK_THREAD_STACK_SETTER
+    /* Stated on every start: the package keeps the last value, 0 its own. */
+    tgtrp_set_thread_stack_size(config->stack_thread_bytes);
+#endif
 
 #if XT_TIRTC_MEDIA_TRANSPORT
     if (config->media_transport == XIAOTAI_TRANSPORT_ON && config->media_transport_before_init)
@@ -105,6 +112,12 @@ xiaotai_err_t xiaotai_rtc_start(const xiaotai_rtc_start_t *config, int *detail)
     if (!rc) {
 #if defined(XIAOTAI_TIRTC_IDLE_STACK_POLICY)
         rc = xt_tirtc_start_with_idle_stack(config->device_id, &xt_tirtc_callbacks, config->vendor_idle_stack_bytes);
+#elif defined(XIAOTAI_TIRTC_THREAD_ROLES)
+        /* The threads TiRtcStart creates here are the listener's. */
+        xt_tirtc_threads_start(config->stack_signal_thread_bytes, config->stack_inbound_thread_bytes,
+                               config->stack_outbound_thread_bytes, config->stack_queue_thread_bytes);
+        rc = TiRtcStart(config->device_id, &xt_tirtc_callbacks);
+        xt_tirtc_threads_started();
 #else
         rc = TiRtcStart(config->device_id, &xt_tirtc_callbacks);
 #endif

@@ -220,6 +220,20 @@ const xiaotai_media_sink_t *xiaotai_link_audio_sink(void)
 }
 
 bool xiaotai_media_can_send(const xiaotai_media_format_t *format) { return s.format && format->rate_hz == 8000; }
+
+/* The answer's voice is heard from voice_at (ms), once a case says so, and begins again at voice_again
+ * (ms, 0: it does not). */
+static bool voice_heard;
+static uint32_t voice_at, voice_again;
+
+bool xiaotai_media_voice_began(uint32_t since_ms, uint32_t *at_ms)
+{
+    if (!voice_heard) return false;
+    const uint32_t at = (int32_t)(voice_at - since_ms) >= 0 ? voice_at : voice_again;
+    if (!at || (int32_t)(at - since_ms) < 0) return false;
+    if (at_ms) *at_ms = at;
+    return true;
+}
 bool xiaotai_media_can_receive(const xiaotai_media_format_t *format) { return xiaotai_media_can_send(format); }
 
 void xiaotai_media_status(xiaotai_media_status_t *out)
@@ -1073,6 +1087,95 @@ static void test_caption_sentences(void *ctx)
     caption_notice(s.id, "{\"caption_type\":1,\"text\":\"a\",\"utterance_id\":4,\"seq_num\":2,\"mode\":1}");
     caption_notice(s.id, "{\"caption_type\":1,\"text\":\"b\",\"utterance_id\":4,\"seq_num\":1,\"mode\":1}");
     assert(xiaotai_ai_talk_caption_read(&caption) && !strcmp(text, "a"));
+    assert(xiaotai_ai_talk_stop(0) == XIAOTAI_OK);
+}
+
+#define AI_SENTENCE(text, extra) \
+    "{\"caption_type\":1,\"text\":\"" text "\",\"utterance_id\":7,\"seq_num\":0,\"mode\":0,\"is_final\":true" extra "}"
+
+/* An answer sentence by sentence, as on 2026-11-24 (the first says not when it begins): the one being
+ * heard, timed from when the answer is heard; the oldest give way to new ones; an interrupt empties it. */
+static void test_caption_voice(void *ctx)
+{
+    (void)ctx;
+    ready(0);
+    char text[64];
+    xiaotai_ai_talk_caption_t caption = {.text = text, .capacity = sizeof(text)};
+    xiaotai_ai_talk_voice_t v;
+    atomic_store(&test_time_us, INT64_C(100000000));
+    caption_notice(s.id, "{\"caption_type\":0,\"text\":\"讲个故事\",\"utterance_id\":7,\"seq_num\":0,\"mode\":0,"
+                         "\"is_final\":true}");
+    assert(!xiaotai_ai_talk_voice(&v));   /* what the user says is shown whole */
+    caption_notice(s.id, AI_SENTENCE("从前有只兔子。", ""));
+    assert(xiaotai_ai_talk_voice(&v) && v.sentence == 1 && v.from == 0 && v.size == strlen("从前有只兔子。"));
+    assert(!v.heard && !v.settled && v.heard_ms == 0 && v.span_ms == 7U * 180U && v.next_ms == -1);
+    /* Heard 400 ms after it came; the next comes, 2 s into the answer. */
+    voice_heard = true;
+    voice_at = 100400U;
+    atomic_store(&test_time_us, INT64_C(100500000));
+    caption_notice(s.id, AI_SENTENCE("它住在山里。", ",\"begin_time_ms\":2000,\"end_time_ms\":3500"));
+    assert(xiaotai_ai_talk_voice(&v) && v.heard && v.settled && v.sentence == 1);
+    assert(v.heard_ms == 100 && v.span_ms == 2000U && v.next_ms == 2000 - 120 - 100);
+    /* Its time: the second, until where it ends. */
+    atomic_store(&test_time_us, INT64_C(102300000));
+    assert(xiaotai_ai_talk_voice(&v) && v.sentence == 2 && v.heard_ms == -100 && v.span_ms == 1500U && v.next_ms == -1);
+    assert(xiaotai_ai_talk_caption_read(&caption) && !strncmp(text + v.from, "它住在山里。", v.size));
+    /* More than the 64 bytes hold: the first goes; the second is still the one heard. */
+    caption_notice(s.id, AI_SENTENCE("有一天它出门去找朋友。", ",\"begin_time_ms\":3500"));
+    assert(xiaotai_ai_talk_caption_read(&caption) && !strcmp(text, "它住在山里。有一天它出门去找朋友。"));
+    assert(xiaotai_ai_talk_voice(&v) && v.sentence == 2 && v.from == 0 && v.next_ms == 1880 - 1900 + 1500);
+    /* The second was heard 200 ms before it was due (the playout dropped some of the first): from the
+     * third on, the answer's clock is 200 ms on. */
+    voice_again = 102200U;
+    atomic_store(&test_time_us, INT64_C(103900000));
+    assert(xiaotai_ai_talk_voice(&v) && v.sentence == 3 && v.from == strlen("它住在山里。") && v.span_ms == 11U * 180U);
+    assert(v.heard_ms == 200);
+    voice_again = 0;
+    /* The next comes while the third is heard, and the two do not fit in the 64 bytes: the third
+     * stays until its time is up; what of the next does not fit is cut. */
+    caption_notice(s.id, AI_SENTENCE("它走了很远很远的路才到。", ",\"begin_time_ms\":5500"));
+    assert(xiaotai_ai_talk_voice(&v) && v.sentence == 3 && v.from == 0 && v.size == strlen("有一天它出门去找朋友。"));
+    assert(xiaotai_ai_talk_caption_read(&caption) && !strcmp(text, "有一天它出门去找朋友。它走了很远很远的路才") &&
+           caption.truncated);
+    /* Cut short: its words go at once, and what is left of the answer does not come. */
+    input(s.id, AI_TALK_COMMAND, "{\"method\":\"interrupt\"}", false);
+    assert(xiaotai_ai_talk_caption_read(&caption) && !text[0] && !xiaotai_ai_talk_voice(&v));
+    caption_notice(s.id, AI_SENTENCE("后来呢。", ""));
+    assert(!xiaotai_ai_talk_caption_read(&caption));
+    /* The next answer, not heard (the speaker is off): from when it came. */
+    voice_heard = false;
+    caption_notice(s.id, "{\"caption_type\":0,\"text\":\"停\",\"utterance_id\":8,\"seq_num\":0,\"mode\":0,"
+                         "\"is_final\":true}");
+    caption_notice(s.id, "{\"caption_type\":1,\"text\":\"好。\",\"utterance_id\":8,\"seq_num\":0,\"mode\":0,"
+                         "\"is_final\":true}");
+    assert(xiaotai_ai_talk_voice(&v) && !v.settled);
+    atomic_store(&test_time_us, INT64_C(105400000));
+    assert(xiaotai_ai_talk_voice(&v) && v.settled && !v.heard && v.heard_ms == 1500);
+    atomic_store(&test_time_us, 0);
+    assert(xiaotai_ai_talk_stop(0) == XIAOTAI_OK);
+}
+
+/* Without XIAOTAI_AI_TALK_SENTENCES (no theme shows the answer as it is heard): no sentence is timed, and an
+ * answer longer than the room keeps its latest sentences. */
+static void test_caption_plain(void *ctx)
+{
+    (void)ctx;
+    ready(0);
+    char text[64];
+    xiaotai_ai_talk_caption_t caption = {.text = text, .capacity = sizeof(text)};
+    xiaotai_ai_talk_voice_t v;
+    voice_heard = true;
+    voice_at = 100500U;
+    atomic_store(&test_time_us, INT64_C(100000000));
+    caption_notice(s.id, AI_SENTENCE("从前有只兔子。", ""));
+    caption_notice(s.id, AI_SENTENCE("它住在山里。", ",\"begin_time_ms\":1500"));
+    assert(xiaotai_ai_talk_caption_read(&caption) && !strcmp(text, "从前有只兔子。它住在山里。"));
+    atomic_store(&test_time_us, INT64_C(101000000));
+    assert(!xiaotai_ai_talk_voice(&v));
+    caption_notice(s.id, AI_SENTENCE("有一天它出门去找朋友。", ",\"begin_time_ms\":2900"));
+    assert(xiaotai_ai_talk_caption_read(&caption) && !strcmp(text, "有一天它出门去找朋友。") && !caption.truncated);
+    assert(!xiaotai_ai_talk_voice(&v));
+    voice_heard = false;
     assert(xiaotai_ai_talk_stop(0) == XIAOTAI_OK);
 }
 
@@ -2244,12 +2347,18 @@ int main(int argc, char **argv)
         sync_owner(test_caption, NULL);
         sync_owner(check_caption_events, NULL);
         shutdown();
+    } else if (!strcmp(scenario, "caption_plain")) {
+        const xiaotai_ai_talk_config_t config = {.caption_bytes = 64};
+        boot(&config, false, false);
+        sync_owner(test_caption_plain, NULL);
+        shutdown();
     } else if (!strcmp(scenario, "caption_capacity")) {
         const xiaotai_ai_talk_config_t config = {.caption_bytes = 64};
         boot(&config, false, false);
         sync_owner(test_caption_emotion, NULL);
         sync_owner(test_caption_words, NULL);
         sync_owner(test_caption_sentences, NULL);
+        sync_owner(test_caption_voice, NULL);
         sync_owner(test_caption_capacity, NULL);
         shutdown();
     } else if (!strcmp(scenario, "tools_scope")) {

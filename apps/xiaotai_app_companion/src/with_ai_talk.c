@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include "companion_internal.h"
 
+#include <inttypes.h>
 #include <string.h>
 #include "xiaotai/modules/ai_talk.h"
 #include "xiaotai/platform.h"
+#include "xiaotai/port/log.h"
 #include "xiaotai/port/os.h"
 #include "ai_device_tools.h"
 #include "ai_expression_tool.h"
@@ -116,6 +118,48 @@ void companion_ai_talk_hint(uint32_t session, const char *text)
 }
 #endif
 
+/* An answer is shown a sentence at a time, as it is heard: the one being heard, with how long the voice still takes
+ * to say it, and the next one when its time comes (xiaotai_ai_talk_voice). */
+static struct {
+    uint32_t timer, session, paragraph, sentence;
+} s_voice;
+
+static void voice_due(void *unused)
+{
+    (void)unused;
+    s_voice.timer = 0;
+    xiaotai_ai_talk_status_t status;
+    xiaotai_ai_talk_status(&status);
+    if (status.session && status.session == s_voice.session && companion.status.foreground && shows_face())
+        companion_render();
+}
+
+static void follow_voice(xiaotai_ai_talk_caption_t *caption, companion_home_session_t *view)
+{
+    /* No theme of this product shows it so (ai_talk_config.h): nothing to follow, nor to keep for it. */
+    if (!XIAOTAI_AI_TALK_SENTENCES) return;
+    xiaotai_ai_talk_voice_t voice;
+    if (!xiaotai_ai_talk_voice(&voice) || voice.session != caption->session || voice.from + voice.size > caption->size)
+        return;
+    memmove(caption->text, caption->text + voice.from, voice.size);
+    caption->text[voice.size] = '\0';
+    caption->size = voice.size;
+    view->caption_ms = voice.heard_ms < (int32_t)voice.span_ms ? (uint32_t)((int32_t)voice.span_ms - voice.heard_ms) : 0U;
+    if (voice.session != s_voice.session || voice.paragraph != s_voice.paragraph || voice.sentence != s_voice.sentence) {
+        s_voice.session = voice.session;
+        s_voice.paragraph = voice.paragraph;
+        s_voice.sentence = voice.sentence;
+        /* in=: how long before it is heard it is shown (negative: after it began); span=: how long it is heard. */
+        XIAOTAI_LOGI("companion", "cap gen=%" PRIu32 " n=%" PRIu32 " in=%" PRId32 " span=%" PRIu32 "%s", voice.session,
+                     voice.sentence, -voice.heard_ms, voice.span_ms, voice.heard ? "" : voice.settled ? " unheard" : " early");
+    }
+    /* The next one when its time comes; while the answer's first sound is still awaited, a look now and then. */
+    const int32_t wait = voice.next_ms >= 0 ? voice.next_ms : voice.settled ? -1 : 100;
+    xiaotai_timer_cancel(s_voice.timer);
+    s_voice.timer = 0;
+    if (wait >= 0) (void)xiaotai_timer_start(wait ? (uint32_t)wait : 1U, voice_due, NULL, &s_voice.timer);
+}
+
 static companion_home_session_t presentation_of_words(const xiaotai_ai_talk_status_t *status)
 {
     companion_home_session_t view = {0};
@@ -157,6 +201,7 @@ static companion_home_session_t presentation_of_words(const xiaotai_ai_talk_stat
     view.emotion = answer_face(&caption);
     if (caption.speaker == XIAOTAI_AI_TALK_SPEAKER_USER) view.speaker = XIAOTAI_SPEAKER_USER;
     else if (caption.speaker == XIAOTAI_AI_TALK_SPEAKER_AI) view.speaker = XIAOTAI_SPEAKER_ASSISTANT;
+    if (caption.speaker == XIAOTAI_AI_TALK_SPEAKER_AI) follow_voice(&caption, &view);
     view.caption = label_space ? caption_label(caption.text, view.speaker) : caption.text;
     return view;
 }
@@ -422,6 +467,7 @@ static void build_talk(xiaotai_view_t *view, int32_t unused)
     view->level = companion_home_voice_level();
     view->text = shown.caption;
     view->speaker = shown.speaker;
+    view->duration_ms = shown.caption_ms;
     if (companion.config.ai_talk_show_elapsed && status.session && status.session == s_talk_view.session &&
         active(status.phase) && active(s_talk_view.phase)) {
         const int64_t now = xiaotai_time_us();

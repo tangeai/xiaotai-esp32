@@ -123,9 +123,11 @@ static void gesture(lv_event_t *event)
     const lcd_state_t *s = lv_event_get_user_data(event);
     lv_indev_t *indev = lv_indev_active();
     if (!indev) return;
-    /* What a finger drags along keeps the drag: a slider. */
+    /* What a finger drags along keeps the drag: a slider, and the face it is petting. A swipe that starts
+     * at once still turns the page. */
     lv_obj_t *const touched = lv_indev_get_active_obj();
     if (touched && lv_obj_is_editable(touched)) return;
+    if (lcd_face_live_stroked(s)) return;
     xiaotai_ui_input_t input;
     switch (lv_indev_get_gesture_dir(indev)) {
     case LV_DIR_LEFT: input = XIAOTAI_UI_INPUT_SWIPE_LEFT; break;
@@ -402,7 +404,10 @@ uint32_t xiaotai_theme_lcd_tick(void *state, uint32_t now_ms)
     const uint32_t moves = lcd_move_tick(s, now_ms);
     const uint32_t face = lcd_face_live_tick(s, now_ms);
     const uint32_t clock = s->asleep ? 0 : lcd_clock_tick(s->layers[XIAOTAI_LAYER_PAGE].desk, now_ms);
+    lcd_layer_t *page = &s->layers[XIAOTAI_LAYER_PAGE];
+    const uint32_t caption = page->words ? xiaotai_theme_lcd_caption_tick(&page->caption, page->body, now_ms) : 0;
     uint32_t next = face;
+    if (caption && (!next || caption < next)) next = caption;
     if (clock && (!next || clock < next)) next = clock;
     if (pages && (!next || pages < next)) next = pages;
     if (moves && (!next || moves < next)) next = moves;

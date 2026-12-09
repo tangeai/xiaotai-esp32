@@ -140,6 +140,7 @@ static void show(const xiaotai_view_t *view, void *unused)
     fixture.phase = view->phase;
     fixture.level = view->level;
     fixture.speaker = view->speaker;
+    fixture.say_ms = view->duration_ms;
     fixture.flags = view->flags;
     fixture.progress = view->progress;
     fixture.timer_mode = view->timer_mode;

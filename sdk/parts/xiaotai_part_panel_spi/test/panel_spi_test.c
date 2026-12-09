@@ -53,7 +53,7 @@ static xiaotai_panel_t make(const xiaotai_panel_spi_controller_t *controller, co
 {
     xiaotai_panel_t p;
     assert(xiaotai_panel_spi_create(controller, c, &p) == XIAOTAI_OK);
-    assert(p.self && p.start && p.stop && p.present && !p.set_on);
+    assert(p.self && p.start && p.stop && p.present && p.set_on);
     return p;
 }
 
@@ -258,6 +258,33 @@ static void check_ili_profile(void)
     assert(xiaotai_panel_spi_create(xiaotai_panel_ili9341(), &c, &unsupported) == XIAOTAI_ERR_INVALID_ARG);
 }
 
+static void check_quad_and_switch(void)
+{
+    xt_spi_fake_reset();
+    xiaotai_panel_spi_config_t c = config();
+    c.quad = true;
+    c.quad_pins[0] = 1; c.quad_pins[1] = 2; c.quad_pins[2] = 3;
+    xiaotai_panel_t bad;
+    /* Quad SPI has no D/C line, and needs all four data lines. */
+    assert(xiaotai_panel_spi_create(xiaotai_panel_st7789(), &c, &bad) == XIAOTAI_ERR_INVALID_ARG);
+    c.dc_pin = -1;
+    c.quad_pins[2] = -1;
+    assert(xiaotai_panel_spi_create(xiaotai_panel_st7789(), &c, &bad) == XIAOTAI_ERR_INVALID_ARG);
+    c.quad_pins[2] = 3;
+    xiaotai_panel_spi_config_t plain = config();
+    plain.dc_pin = -1;
+    assert(xiaotai_panel_spi_create(xiaotai_panel_st7789(), &plain, &bad) == XIAOTAI_ERR_INVALID_ARG);
+    xiaotai_panel_t p = make(xiaotai_panel_st7789(), &c);
+    assert(p.set_on(p.self, false) == XIAOTAI_ERR_INVALID_STATE && !fake->count[XT_SPI_ON]);
+    assert(p.start(p.self, NULL) == XIAOTAI_OK && fake->on && fake->count[XT_SPI_ON] == 1);
+    assert(fake->config.quad && fake->config.dc_pin == -1 && fake->config.quad_pins[2] == 3);
+    assert(p.set_on(p.self, false) == XIAOTAI_OK && !fake->on && fake->count[XT_SPI_ON] == 2);
+    xt_spi_fake_fail(XT_SPI_ON, 1, XIAOTAI_ERR_TIMEOUT);
+    assert(p.set_on(p.self, true) == XIAOTAI_ERR_TIMEOUT && !fake->on);
+    assert(p.set_on(p.self, true) == XIAOTAI_OK && fake->on);
+    assert(p.stop(p.self) == XIAOTAI_OK && p.set_on(p.self, true) == XIAOTAI_ERR_INVALID_STATE);
+}
+
 int main(void)
 {
     fake = xt_spi_fake_state();
@@ -267,5 +294,6 @@ int main(void)
     check_staged_and_tiling();
     check_rollback();
     check_ili_profile();
+    check_quad_and_switch();
     return 0;
 }

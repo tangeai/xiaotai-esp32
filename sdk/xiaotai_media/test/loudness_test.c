@@ -122,6 +122,26 @@ int main(void)
     for (int i = 0; i < 9; ++i) write_at(t, t + 10 * i, 1000U + 100U * (unsigned)i, 10);
     for (int i = 0; i < 9; ++i) CHECK(heard_at(t + 10 * i + 4) == 1000U + 100U * (unsigned)i);
     CHECK(heard_at(t + 200) == 0);
+
+    /* Voice begins: where a loud block comes after 300 ms without one, filed as written; quiet ones and the next
+     * syllable are not a beginning. The first since a moment is found while the last eight are kept. */
+    uint32_t began = 0;
+    t = 3000000;
+    CHECK(xiaotai_media_voice_began(2000000, &began) && began == 2012000);   /* the one before the wrap above */
+    CHECK(!xiaotai_media_voice_began((uint32_t)t, &began));
+    write_at(t, t + 200, 100, 40);                     /* too quiet */
+    CHECK(!xiaotai_media_voice_began((uint32_t)t, &began));
+    write_at(t + 40, t + 240, 3000, 40);
+    CHECK(xiaotai_media_voice_began((uint32_t)t, &began) && began == (uint32_t)t + 240);
+    write_at(t + 80, t + 280, 3000, 40);
+    write_at(t + 300, t + 500, 3000, 40);              /* 180 ms after the last: the same voice */
+    CHECK(xiaotai_media_voice_began((uint32_t)t + 241, &began) == false);
+    write_at(t + 900, t + 1100, 3000, 40);             /* 560 ms after: it begins again */
+    CHECK(xiaotai_media_voice_began((uint32_t)t, &began) && began == (uint32_t)t + 240);
+    CHECK(xiaotai_media_voice_began((uint32_t)t + 241, &began) && began == (uint32_t)t + 1100);
+    for (int i = 1; i <= 8; ++i) write_at(t + 1000 * i + 1000, t + 1000 * i + 1200, 3000, 40);
+    CHECK(xiaotai_media_voice_began((uint32_t)t, &began) && began == (uint32_t)t + 2200);
+    CHECK(!xiaotai_media_voice_began((uint32_t)t + 9201, NULL));
     printf("PASS: media_loudness\n");
     return 0;
 }

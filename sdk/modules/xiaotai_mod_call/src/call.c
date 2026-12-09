@@ -661,6 +661,7 @@ static xiaotai_link_profile_t profile(bool video)
         .audio = call_link_audio(), .video = video ? s_call.video : (xiaotai_link_media_t){0},
         .command_max_bytes = CALL_COMMAND_BYTES, .command_pool_bytes = CALL_COMMAND_SHARE,
         .track_peer_retirement = s_call.config.pause_platform_signaling_while_active,
+        .signaling_optional = true,   /* answered and ended over the link (END, close) */
     };
     result.audio.accept_peer_stream = s_call.config.accept_peer_audio_stream;
     return result;
