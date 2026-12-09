@@ -1,0 +1,9 @@
+{
+  "board": "waveshare/esp32-c6-touch-amoled-1.8",
+  "target": "esp32c6",
+  "idf_line": "6.1",
+  "idf_version": "6.1.0",
+  "tirtc_package": "6.1/generic-esp32c6",
+  "sdkconfig": {},
+  "vendor_hashes": {}
+}

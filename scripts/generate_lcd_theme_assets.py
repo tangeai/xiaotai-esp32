@@ -13,10 +13,13 @@ Three kinds of asset, all written to sdk/themes/xiaotai_theme_lcd_kit/assets:
   lcd_font_num.c     digits for clocks, timers and codes (Noto Sans SC, 48, 64,
                      96 and 160 px, 4 bpp), every digit on the same advance
   lcd_font_cn_26.c   the text face of large displays: Noto Sans SC Medium,
-                     26 px, 2 bpp: ASCII, the GB 2312 level-1 characters and
-                     symbols, and every other character the applications'
-                     fixed strings use. A character outside it is drawn by
-                     the 18 px face (the font's fallback).
+                     26 px, 2 bpp: ASCII; every character of GB 2312 (both
+                     levels) and its symbols, numbered marks, Greek letters
+                     and pinyin; the words of speech and marks of running
+                     text that GB 2312 lacks (SPEECH below); and every other
+                     character the applications' fixed strings use. A
+                     character outside it is the 18 px face's, enlarged to
+                     26 px (lcd_font_cn_26_scaled, the font's fallback).
 
 The icons are original drawings; nothing is traced or copied from an icon
 set. The fonts come from the pinned Noto Sans SC file the 18 px face uses.
@@ -166,16 +169,25 @@ NUM_FACES = (("lcd_font_num_48", 48, 400), ("lcd_font_num_64", 64, 400), ("lcd_f
              ("lcd_font_num_160", 160, 300))
 NUM_CHARS = "0123456789:-. %/"
 CN_NAME, CN_SIZE, CN_WEIGHT, CN_BPP, CN_LINE, CN_BASE = "lcd_font_cn_26", 26, 500, 2, 30, 6
+CN_FALLBACK = "lcd_font_cn_26_scaled"   # src/lcd_font_scaled.c
+# GB 2312 rows: symbols (1), numbered marks (2), full-width ASCII (3), Greek
+# (6), pinyin and bopomofo (8), level-1 characters (16 to 55), level-2 (56 to
+# 87). Kana, Cyrillic and box drawing (4, 5, 7, 9) are left to the fallback.
+CN_ROWS = (1, 2, 3, 6, 8, *range(16, 88))
+# What the assistant's answers say that GB 2312 has not: words of speech
+# (欸 was in its captions on 2026-12-08) and the marks of running text (the
+# dash and the middle dot GB 2312 maps elsewhere, a bullet, a note).
+SPEECH = "欸嘚嗐呣啰囧—·•–♪"
 
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def level_one():
-    """GB 2312 symbols (rows 1 and 3) and level-1 characters (rows 16 to 55)."""
+def gb2312():
+    """The GB 2312 rows of CN_ROWS."""
     out = set()
-    for row in (1, 3, *range(16, 56)):
+    for row in CN_ROWS:
         for cell in range(1, 95):
             try:
                 out.add(ord(bytes((0xA0 + row, 0xA0 + cell)).decode("gb2312")))
@@ -369,17 +381,18 @@ def generate():
     from fontTools.ttLib import TTFont
     with TTFont(NOTO, lazy=True) as sfnt:
         cmap = set(sfnt.getBestCmap())
-    wanted = set(range(0x20, 0x7F)) | level_one() | fixed_text()
+    wanted = set(range(0x20, 0x7F)) | gb2312() | {ord(c) for c in SPEECH} | fixed_text()
     missing = sorted(cp for cp in wanted if cp not in cmap)
     points = sorted(wanted & cmap)
     glyphs = {cp: text_glyph(font, cp, CN_BPP, CN_LINE, CN_BASE) for cp in points}
-    text, bitmap, count = font_c(CN_NAME, glyphs, CN_BPP, CN_LINE, CN_BASE, fallback="ui_font_cn_18")
+    text, bitmap, count = font_c(CN_NAME, glyphs, CN_BPP, CN_LINE, CN_BASE, fallback=CN_FALLBACK)
     out["lcd_font_cn_26.c"] = "\n".join([
         "/* SPDX-License-Identifier: OFL-1.1",
         f" * The text face of large displays: Medium ({CN_WEIGHT}), {CN_SIZE} px, {CN_BPP} bpp, {count} glyphs: ASCII,",
-        " * GB 2312 symbols and level-1 characters, and the characters of the applications'",
-        " * fixed strings. Anything else falls back to the complete 18 px face.",
-        notice, '#include "lvgl.h"', "", "LV_FONT_DECLARE(ui_font_cn_18);", "", text])
+        " * GB 2312 (both levels, its symbols, numbered marks, Greek and pinyin), the words",
+        " * of speech and marks GB 2312 lacks, and the characters of the applications' fixed",
+        " * strings. Anything else is the complete 18 px face's, enlarged (src/lcd_font_scaled.c).",
+        notice, '#include "lvgl.h"', "", f"LV_FONT_DECLARE({CN_FALLBACK});", "", text])
     facts[CN_NAME] = {"glyphs": count, "bitmap_bytes": bitmap, "not_in_source": [f"U+{cp:04X}" for cp in missing]}
 
     import fontTools

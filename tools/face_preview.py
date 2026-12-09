@@ -24,7 +24,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-SCENES = ("idle", "talk", "touch", "states", "moods")
+SCENES = ("idle", "daydream", "talk", "touch", "states", "moods")
 TARGET = "theme_lcd_face_life"
 
 

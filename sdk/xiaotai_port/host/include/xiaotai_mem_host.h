@@ -30,6 +30,10 @@ uint32_t xiaotai_mem_host_allocations(void);
 int64_t xiaotai_mem_host_outstanding(void);
 /* Zeroes the counts, cancels an injection and forgets the failure record. */
 void xiaotai_mem_host_clear(void);
+/* What xiaotai_mem_stats() reports for every kind from now on: total and
+ * free (largest block and minimums as free). total 0: the zeros it reports by
+ * default, as a port that has no heap to report. */
+void xiaotai_mem_host_set_free(size_t total, size_t free);
 
 #define XIAOTAI_MEM_HOST_LEDGER_CAPACITY 1024U
 

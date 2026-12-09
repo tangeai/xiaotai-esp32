@@ -27,7 +27,7 @@ static bool manual, trace_dirty;
 static uint32_t now_ms;
 static uint64_t presented_pixels;
 static lcd_state_t *kit;
-static xiaotai_signal_t shown, pressed;
+static xiaotai_signal_t shown, pressed, paged;
 
 /* A display with an actor: what it is asked for, and when. */
 static bool with_actor;
@@ -137,6 +137,13 @@ static void primary(const xiaotai_args_t *args, void *ctx)
     xiaotai_signal_give(&pressed);
 }
 
+static void turned(const xiaotai_args_t *args, void *ctx)
+{
+    (void)args;
+    (void)ctx;
+    xiaotai_signal_give(&paged);
+}
+
 static xiaotai_err_t app_init(void)
 {
     static xiaotai_theme_t theme;
@@ -144,7 +151,8 @@ static xiaotai_err_t app_init(void)
     theme = *stock_theme();
     theme.start = fixture_start;
     xiaotai_err_t err = xiaotai_ui_theme_register(&theme);
-    return err == XIAOTAI_OK ? xiaotai_intent_handle("test.face", primary, NULL) : err;
+    if (err == XIAOTAI_OK) err = xiaotai_intent_handle("test.face", primary, NULL);
+    return err == XIAOTAI_OK ? xiaotai_intent_handle("test.page", turned, NULL) : err;
 }
 
 static xiaotai_err_t present(void *ctx, const xiaotai_rect_t *area, const void *bytes)
@@ -175,7 +183,8 @@ static int setup(void)
         ui_core_set_clock(clock_ms);
         ui_driver_manual(true);
     }
-    CHECK(xiaotai_signal_init(&shown) == XIAOTAI_OK && xiaotai_signal_init(&pressed) == XIAOTAI_OK);
+    CHECK(xiaotai_signal_init(&shown) == XIAOTAI_OK && xiaotai_signal_init(&pressed) == XIAOTAI_OK &&
+          xiaotai_signal_init(&paged) == XIAOTAI_OK);
     CHECK(xiaotai_hal_init() == XIAOTAI_OK);
     static const xiaotai_module_t ui = {.name = "ui", .init = xiaotai_engine_ui_init, .start = xiaotai_engine_ui_start};
     static const xiaotai_application_t app = {.name = "face-fixture", .init = app_init};
@@ -199,6 +208,7 @@ static void teardown(void)
     xiaotai_theme_lcd_actor_reset();
     xiaotai_signal_deinit(&shown);
     xiaotai_signal_deinit(&pressed);
+    xiaotai_signal_deinit(&paged);
 }
 
 static void show(void *view)
@@ -528,6 +538,50 @@ static int owner(void)
     return 0;
 }
 
+/* A finger held where it is: the injected press lasts a second from its last sample. */
+static int finger(int16_t x, int16_t y, bool down)
+{
+    const int64_t end = xiaotai_time_us() + WAIT_MS * 1000U;
+    xiaotai_err_t err;
+    while ((err = xiaotai_ui_pointer(0, x, y, down)) == XIAOTAI_ERR_INVALID_STATE && xiaotai_time_us() < end)
+        xiaotai_delay_ms(1);
+    CHECK(err == XIAOTAI_OK);
+    return 0;
+}
+
+/* A finger that rests on the face and then strokes it side to side pets it: the strokes turn no page and
+ * start nothing. A swipe across it at once still turns the page. */
+static int stroke(void)
+{
+    CHECK(setup() == 0);
+    static const xiaotai_view_action_t paging[] = {
+        {.role = XIAOTAI_ROLE_PRIMARY, .intent = "test.face", .value = 1},
+        {.intent = "test.page", .trigger = XIAOTAI_TRIGGER_SWIPE_LEFT, .value = 1},
+        {.intent = "test.page", .trigger = XIAOTAI_TRIGGER_SWIPE_RIGHT, .value = -1},
+    };
+    xiaotai_view_t page = home();
+    page.actions = paging;
+    page.action_count = sizeof(paging) / sizeof(paging[0]);
+    CHECK(xiaotai_run(show, &page) == XIAOTAI_OK && xiaotai_signal_take(&shown, WAIT_MS));
+    xiaotai_delay_ms(300);
+    const int16_t x = W / 2, y = H / 2;
+    for (int n = 0; n < 3; ++n) {
+        CHECK(finger(x, y, true) == 0);
+        xiaotai_delay_ms(350);
+    }
+    for (int n = 0; n < 10; ++n) {
+        CHECK(finger((int16_t)(x + (n % 2 ? 60 : -60)), y, true) == 0);
+        xiaotai_delay_ms(120);
+    }
+    CHECK(finger(x, y, false) == 0);
+    CHECK(!xiaotai_signal_take(&paged, 800));
+    CHECK(!xiaotai_signal_take(&pressed, 1));
+    CHECK(xiaotai_ui_swipe(0, (int16_t)(x + 80), y, (int16_t)(x - 80), y, 200) == XIAOTAI_OK);
+    CHECK(xiaotai_signal_take(&paged, WAIT_MS));
+    teardown();
+    return 0;
+}
+
 /* The actor is all there is of the expression: nothing as large as a face stands beside it or over it. */
 static int stands_alone(const lv_obj_t *widget)
 {
@@ -584,6 +638,7 @@ int main(int argc, char **argv)
 {
     if (argc > 1 && !strcmp(argv[1], "owner")) return owner();
     if (argc > 1 && !strcmp(argv[1], "acting")) return acting();
+    if (argc > 1 && !strcmp(argv[1], "stroke")) return stroke();
     if (argc > 1 && !strcmp(argv[1], "scaled")) return scaled(480, 320);
     if (argc > 1 && !strcmp(argv[1], "wide")) return scaled(WIDE_W, WIDE_H);
     return deterministic();

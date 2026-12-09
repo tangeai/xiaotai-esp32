@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: MIT
-/* Port diagnostics on ESP-IDF. The task list needs FreeRTOS's trace facility
- * (CONFIG_FREERTOS_USE_TRACE_FACILITY); without it the call reports
- * XIAOTAI_ERR_NOT_SUPPORTED. Chip-level facts are only read when present in
- * the selected build, without reconfiguring counters or the USB controller. */
+/* Port diagnostics on ESP-IDF. The task list uses FreeRTOS's trace facility
+ * (CONFIG_FREERTOS_USE_TRACE_FACILITY) when it is on; without it the task
+ * lists are walked with ESP-IDF's task iterator. Chip-level facts are only
+ * read when present in the selected build, without reconfiguring counters or
+ * the USB controller. */
 #include "xiaotai/port/sys.h"
 
 #include <string.h>
 #include "sdkconfig.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#if !configUSE_TRACE_FACILITY
+#include "freertos/freertos_debug.h"
+#endif
 #include "xiaotai/port/mem.h"
 #include "xiaotai/port/os.h"
 #include "xiaotai/port_config.h"
@@ -131,6 +135,39 @@ xiaotai_err_t xiaotai_task_list(xiaotai_task_info_t *tasks, size_t capacity, siz
     xiaotai_mem_free(status);
     return XIAOTAI_OK;
 #else
-    return XIAOTAI_ERR_NOT_SUPPORTED;
+    /* Without the trace facility (an RTC package may forbid it) the task
+     * lists are walked directly, with the scheduler suspended. Only reads:
+     * no allocation, no lock, the records go straight to the caller. */
+    size_t found = 0;
+    TaskIterator_t it = {0};
+    vTaskSuspendAll();
+    while (xTaskGetNext(&it) != -1) {
+        const TaskHandle_t handle = it.pxTaskHandle;
+        if (!handle) continue;
+        if (found < capacity) {
+            xiaotai_task_info_t *info = &tasks[found];
+            memset(info, 0, sizeof(*info));
+            const char *name = pcTaskGetName(handle);
+            if (name) strncpy(info->name, name, sizeof(info->name) - 1);
+            info->stack_min_free = (uint32_t)uxTaskGetStackHighWaterMark(handle) * (uint32_t)sizeof(StackType_t);
+            TaskSnapshot_t snapshot;
+            const StackType_t *start = xTaskGetStackStart(handle);
+            if (start && vTaskGetSnapshot(handle, &snapshot) == pdTRUE && snapshot.pxEndOfStack > start) {
+                const uintptr_t bytes = (uintptr_t)snapshot.pxEndOfStack - (uintptr_t)start + sizeof(StackType_t);
+                info->stack_bytes = (uint32_t)((bytes + 15U) & ~(uintptr_t)15U);
+            }
+            info->priority = (unsigned)uxTaskPriorityGet(handle);
+#if configNUMBER_OF_CORES > 1
+            const BaseType_t core = xTaskGetCoreID(handle);
+            info->core = core == tskNO_AFFINITY ? XIAOTAI_CORE_ANY : (int)core;
+#else
+            info->core = XIAOTAI_CORE_ANY;
+#endif
+        }
+        ++found;
+    }
+    (void)xTaskResumeAll();
+    *count = found;
+    return XIAOTAI_OK;
 #endif
 }

@@ -34,7 +34,10 @@ ALLOCATIONS = {
 # What each product's legacy firmware configured on every line it built
 # (0f93f4147b2978211f47ce5e80c5739449451892): external RAM, and AFE memory preferring it.
 WITH_PSRAM = {"CONFIG_SPIRAM": "y", LEGACY_AFE: "y"}
-LEGACY_MEMORY = {"xiaotai-xmini-c3-v3": {"CONFIG_SPIRAM": "n", LEGACY_AFE: "n"}}
+WITHOUT_PSRAM = {"CONFIG_SPIRAM": "n", LEGACY_AFE: "n"}
+LEGACY_MEMORY = {"xiaotai-xmini-c3-v3": WITHOUT_PSRAM}
+# Products added after the legacy firmware, on boards without external RAM.
+LEGACY_MEMORY["xiaotai-waveshare-c6-amoled"] = WITHOUT_PSRAM
 
 # Policy settings a chip cannot take on one ESP-IDF line, set by that line's profile.
 # ESP-IDF 6.1.0 cannot link .ext_ram.bss on the ESP32-S31 while code and rodata run

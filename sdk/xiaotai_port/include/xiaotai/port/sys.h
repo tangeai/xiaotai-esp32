@@ -82,6 +82,7 @@ const char *const *xiaotai_port_probes(void);
 typedef struct {
     char name[XIAOTAI_TASK_NAME_MAX];   /* cut to fit */
     uint32_t stack_min_free;            /* lowest free stack since the task started, bytes */
+    uint32_t stack_bytes;               /* size of the stack, bytes; 0 when the platform does not say */
     unsigned priority;
     int core;                           /* XIAOTAI_CORE_ANY when not pinned */
 } xiaotai_task_info_t;

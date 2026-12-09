@@ -229,6 +229,6 @@ direct_dependencies:
 - espressif/esp_lcd_touch_ft5x06
 - espressif/mqtt
 - lvgl/lvgl
-manifest_hash: f4b0a2ade365a678adc3534f517410789b822dc73ce97cbcc363a6c975d7102b
+manifest_hash: 778476d8331b6d44fc07a4a033332c76cf97cc2acd3b36bb44b448e360185a38
 target: esp32s3
 version: 3.0.0

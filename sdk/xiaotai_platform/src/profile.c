@@ -21,8 +21,10 @@ static atomic_uint owner_turn;
 size_t platform_profile_body_limit(void)
 {
     /* A composed profile can be larger than the biggest individual module
-     * request. Extend only the final existing slot, and only in PSRAM. */
-    return platform.external && scene_count ? platform.config.request_body_bytes : platform.request_limit;
+     * request, up to request_body_bytes. In PSRAM only the final existing
+     * slot is extended; without it the body is allocated only while the
+     * profile is sent. */
+    return scene_count ? platform.config.request_body_bytes : platform.request_limit;
 }
 
 xiaotai_err_t xiaotai_platform_profile_scene(const char *scene, xiaotai_platform_profile_fn_t write, void *ctx)

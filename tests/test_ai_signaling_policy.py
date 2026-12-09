@@ -53,8 +53,11 @@ class SignalingPolicy(unittest.TestCase):
         self.assertNotIn(udp_mailbox, board_defaults)
         self.assertNotIn(heap_flash, board_defaults)
         for path in sorted((ROOT / "products").glob("*/product.json")):
-            if path.parent.name != name:
-                config = selection.plan(ROOT, selection.load_product(path))["sdkconfig"]
+            other = selection.load_product(path)
+            board = json.loads((ROOT / "boards" / other["board"] / "board.json").read_text(encoding="utf-8"))
+            # The small-memory profile belongs to products on boards without external RAM.
+            if path.parent.name != name and board["memory"]["external_ram"]:
+                config = selection.plan(ROOT, other)["sdkconfig"]
                 self.assertNotIn(rom_flash, config)
                 self.assertNotIn(udp_mailbox, config)
                 self.assertNotIn(heap_flash, config)

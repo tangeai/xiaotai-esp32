@@ -56,7 +56,7 @@ if(TARGET xiaotai_theme_lcd320 AND TARGET xiaotai_theme_lcd480)
                       LINK xiaotai_theme_lcd320 xiaotai_theme_lcd480 lvgl::lvgl
                       INCLUDE "${kit_source}" "${ui_fixture}" "${ui_fixture}/../src" ROLES lvgl)
     if(TARGET theme_lcd_face_live)
-        foreach(case IN ITEMS owner scaled wide acting)
+        foreach(case IN ITEMS owner scaled wide acting stroke)
             add_test(NAME theme_lcd_face_${case} COMMAND theme_lcd_face_live ${case})
             set_tests_properties(theme_lcd_face_${case} PROPERTIES LABELS integration TIMEOUT 120)
         endforeach()

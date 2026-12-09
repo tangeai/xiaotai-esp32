@@ -36,6 +36,12 @@ static bool switch_known(xiaotai_transport_switch_t value)
            value == XIAOTAI_TRANSPORT_ON;
 }
 
+/* A thread stack setting: 0 (the default) or min..32768, aligned to 16. */
+static bool thread_bytes_valid(uint32_t bytes, uint32_t min)
+{
+    return bytes == 0U || (bytes >= min && bytes <= 32768U && bytes % 16U == 0U);
+}
+
 xiaotai_err_t xiaotai_transport_configure(const xiaotai_transport_config_t *config)
 {
     if (atomic_load(&xt.initialized)) return XIAOTAI_ERR_INVALID_STATE;
@@ -51,6 +57,13 @@ xiaotai_err_t xiaotai_transport_configure(const xiaotai_transport_config_t *conf
         (c->vendor_idle_stack_bytes != 0U &&
          (c->vendor_idle_stack_bytes < 4096U || c->vendor_idle_stack_bytes > 8192U ||
           c->vendor_idle_stack_bytes % 16U != 0U)) ||
+        !thread_bytes_valid(c->stack_thread_bytes, 8192U) ||
+        !thread_bytes_valid(c->stack_signal_thread_bytes, 4096U) ||
+        !thread_bytes_valid(c->stack_inbound_thread_bytes, 8192U) ||
+        !thread_bytes_valid(c->stack_outbound_thread_bytes, 8192U) ||
+        (c->stack_queue_thread_bytes != 0U &&
+         (c->stack_queue_thread_bytes < 2048U || c->stack_queue_thread_bytes > 8192U ||
+          c->stack_queue_thread_bytes % 16U != 0U)) ||
         c->worker_priority > XT_WORKER_PRIORITY_MAX ||
         ((c->yield_connect_free_bytes == 0U) != (c->yield_connect_block_bytes == 0U)) ||
         (c->release_timeout_ms != 0U &&

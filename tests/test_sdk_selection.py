@@ -940,11 +940,12 @@ for path in sorted(ROOT.glob("products/*/product.json")):
     assert f"CONFIG_XIAOTAI_{dns}={value}" in selection.plan(ROOT, changed, board)["options"]
     overlay = {**product, "options": {**product["options"], "PORT_MQTT_NATIVE_OVERLAY": True}}
     assert all(demand not in line for line in selection.plan(ROOT, overlay, board)["options"])
-    measured_profile = product["name"] == "xiaotai-xmini-c3-v3"
+    measured_profile = board["memory"]["external_ram"] is False
     stacks = {k: int(options[k]) for k in worker_defaults if k in options}
-    # Only the measured profile takes the small stacks. Everywhere else the network worker's stack follows
-    # the board (the larger one where Wi-Fi is on a coprocessor) and is stated in every build request; a
-    # product may state a larger one, never a smaller: shrinking needs its measurement.
+    # Boards without external RAM take the small stacks measured on the first of them (Xmini). Everywhere
+    # else the network worker's stack follows the board (the larger one where Wi-Fi is on a coprocessor) and
+    # is stated in every build request; a product may state a larger one, never a smaller: shrinking needs
+    # its measurement.
     networks = board.get("parts", {}).get("network", [])
     board_stack = 8192 if any(part.get("kind") == "wifi_coprocessor" for part in networks) else 4096
     stated = product["options"].get("NET_WORKER_STACK_BYTES")
@@ -953,7 +954,7 @@ for path in sorted(ROOT.glob("products/*/product.json")):
     else:
         assert stated is None or stated >= board_stack, product["name"]
         assert stacks == {"NET_WORKER_STACK_BYTES": stated or board_stack}, product["name"]
-    retained = product["name"] == "xiaotai-xmini-c3-v3"
+    retained = measured_profile
     assert options.get("AUDIO_RETAIN_I2S_DMA") == ("y" if retained else None), product["name"]
     if retained:
         timed = {**product, "options": {**product["options"], "AUDIO_RETAIN_I2S_DMA": False}}

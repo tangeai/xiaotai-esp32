@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: MIT
 #include "xiaotai/theme_lcd320.h"
 
+/* Colour displays from the 320 x 240 layout up to just below the 480 x 320
+ * theme, either way up: the kit scales its logical layout to the display.
+ * This theme keeps no full-screen picture, so it also fits boards without
+ * external RAM. */
 static int match(const xiaotai_display_desc_t *display)
 {
-    return display && display->width == XIAOTAI_THEME_LCD_LOGICAL_WIDTH &&
-           display->height == XIAOTAI_THEME_LCD_LOGICAL_HEIGHT && display->pixel == XIAOTAI_PIXEL_RGB565 &&
-           !(display->flags & XIAOTAI_DISPLAY_SLOW_REFRESH) ? 100 : 0;
+    if (!display || display->pixel != XIAOTAI_PIXEL_RGB565 || (display->flags & XIAOTAI_DISPLAY_SLOW_REFRESH) ||
+        display->width < XIAOTAI_THEME_LCD_LOGICAL_WIDTH || display->height < XIAOTAI_THEME_LCD_LOGICAL_HEIGHT ||
+        display->width >= 480 || display->height >= 479) return 0;
+    return display->width == XIAOTAI_THEME_LCD_LOGICAL_WIDTH &&
+           display->height == XIAOTAI_THEME_LCD_LOGICAL_HEIGHT ? 100 : 60;
 }
 
 static xiaotai_err_t start(const xiaotai_ui_host_t *host, void **state)

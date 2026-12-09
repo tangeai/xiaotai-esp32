@@ -92,7 +92,7 @@ foreach(scenario server_error wrong_status fractional string duplicate trailing 
     set_tests_properties(platform_session_login_wire_${scenario} PROPERTIES LABELS xiaotai_platform TIMEOUT 20)
 endforeach()
 foreach(scenario document mz28 retry biz_retry no_biz_retry no_retry unbound defer writer_error stale_writer queue
-                 large large_cap wait_rtc rtc_first fast_hold preflight_hold prewire_hold preflight_gated
+                 large large_cap large_internal wait_rtc rtc_first fast_hold preflight_hold prewire_hold preflight_gated
                  response_matrix reply_pressure reply_pressure_stale reply_pressure_retry)
     add_test(NAME platform_session_wire_profile_${scenario} COMMAND platform_session_boot wire_profile_${scenario})
     set_tests_properties(platform_session_wire_profile_${scenario} PROPERTIES LABELS xiaotai_platform TIMEOUT 20)

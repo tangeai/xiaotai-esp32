@@ -301,7 +301,10 @@ typedef struct {
     /* Most request slots; default 4 with external RAM, otherwise 2. */
     uint8_t request_slots;
     uint8_t signal_slots;          /* default 8 with external RAM, otherwise 3 */
-    uint16_t request_body_bytes;   /* default 2048 with external RAM, otherwise 768 */
+    /* Largest request body, and the room for the composed device profile;
+     * default 2048 with external RAM, otherwise 768. Without external RAM a
+     * body is allocated only while its request runs. */
+    uint16_t request_body_bytes;
     uint16_t response_bytes;       /* default 8192 */
     /* Default 8192: deployed signaling messages reach 8191 bytes (a call
      * invitation with its tokens), and a module declaring that size must

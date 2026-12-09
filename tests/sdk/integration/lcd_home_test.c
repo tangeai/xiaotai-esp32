@@ -299,10 +299,11 @@ static int expect_caption_labels(uint8_t i, unsigned w, unsigned h)
     CHECK(ai.right >= bare.right + 28U && ai.right <= bare.right + 40U);
     CHECK(user.right >= bare.right + 28U && user.right <= bare.right + 40U);
 
-    /* The older caption line can scroll away; the last two lines stay put. */
+    /* A caption longer than its box is read from its beginning (xiaotai/theme_lcd_caption.h): its
+     * first page is drawn as those lines alone would be, the rest waits for its turn. */
     show(i, "", "AI：first\nKEEP\nTAIL", XIAOTAI_SPEAKER_ASSISTANT);
     a = capture(i, w, h);
-    show(i, "", "first\nKEEP\nTAIL", XIAOTAI_SPEAKER_ASSISTANT);
+    show(i, "", "AI：first\nKEEP", XIAOTAI_SPEAKER_ASSISTANT);
     xiaotai_ui_capture_t b = capture(i, w, h);
     const size_t offset = (size_t)w * bottom * 2U;
     const bool same = memcmp(a.pixels + offset, b.pixels + offset, a.size - offset) == 0;
@@ -317,8 +318,8 @@ static int exercise(void)
 {
     static const uint16_t dims[][2] = {{320, 240}};
     CHECK(setup(dims, 1) == 0);
-    /* The body shows only the lowest two lines. Altering earlier rows must
-     * not change any pixel in or around the caption. */
+    /* The caption shows its first two lines until its time turns the page.
+     * Altering later rows must not change any pixel in or around it. */
     show(0, "\xe4\xbd\xa0\xe5\xa5\xbd", "AAAA\nBBBB\nMMMM\nWWWW", XIAOTAI_SPEAKER_ASSISTANT);
     CHECK(expect_controls(0, 320, 240) == 0);
     xiaotai_ui_capture_t a = capture(0, 320, 240);
@@ -327,7 +328,7 @@ static int exercise(void)
     const ink_t ai = ink(&a, 4, 185, 275, 240, 0xb5dfff);
     CHECK(ai.count > 20 && ai.top >= 190 && ai.bottom > 225 && ai.bottom - ai.top > 20);
     CHECK(ink(&a, 4, 150, 275, 190, 0xb5dfff).count == 0);
-    show(0, "\xe6\x82\xa8\xe5\xa5\xbd", "ZZZZ\nTTTT\nMMMM\nWWWW", XIAOTAI_SPEAKER_ASSISTANT);
+    show(0, "\xe6\x82\xa8\xe5\xa5\xbd", "AAAA\nBBBB\nZZZZ\nTTTT", XIAOTAI_SPEAKER_ASSISTANT);
     xiaotai_ui_capture_t b = capture(0, 320, 240);
     for (unsigned y = 185; y < 240; ++y) for (unsigned x = 4; x < 275; ++x)
         CHECK(pixel_at(&a, x, y) == pixel_at(&b, x, y));

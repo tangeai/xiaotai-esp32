@@ -79,8 +79,8 @@
       "weight": 300
     },
     "lcd_font_cn_26": {
-      "glyphs": 4045,
-      "bitmap_bytes": 599294,
+      "glyphs": 7241,
+      "bitmap_bytes": 1084507,
       "not_in_source": []
     }
   },
@@ -93,6 +93,6 @@
     "lcd_icons.h": "0b8d5617e7bdfb32033a2c87e0bea877aa03cf607ee48ac0b55adb9724063ee1",
     "lcd_icons.c": "a8df81776d0747a5d6649d9a5fe17c055130654a041a3bbe0700429c0182e2cb",
     "lcd_font_num.c": "376cdf84c6974d534df2e3302847a67d849e5479e3dfa939228d912a8fd625cc",
-    "lcd_font_cn_26.c": "38814f659fb43a8710804da963dc067eab59fb017cb82df810349dd05b27279c"
+    "lcd_font_cn_26.c": "ee4440dcf325317f7aa6bc43c931544418dac56d4ee8a0a79924422b20eeca38"
   }
 }

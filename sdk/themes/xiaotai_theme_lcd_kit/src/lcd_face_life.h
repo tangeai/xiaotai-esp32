@@ -36,6 +36,10 @@ typedef struct {
     float listen;               /* 0 .. 1: the light in the eyes of one who listens */
     float brow;                 /* pixels the brows are up */
     float shade;                /* 0 .. 1: the eyes dimmed (dozing, offline) */
+    float smile;                /* 0 .. 1: the lower lids rise, the eyes smile */
+    float shine;                /* 0 .. 1: more light in the eyes, as when it looks at someone it likes */
+    float lick;                 /* 0 .. 1: the tongue out */
+    float blush;                /* 0 .. 1: on top of the expression's cheeks */
 } lcd_face_frame_t;
 
 enum { LCD_FACE_MOOD_NONE = -1 };
@@ -58,15 +62,18 @@ typedef struct {
     float squash, squash_v, rise, rise_v, sway, sway_v, tilt, tilt_v;
     float squash_to, rise_to, sway_to, tilt_to;
     /* little acts and reactions */
-    uint8_t act, last_act;
+    uint8_t act, last_act, act_level, beat;
+    float act_side;             /* -1 left, 1 right */
+    int16_t act_x, act_y;       /* where the finger was */
     int64_t act_at, act_next;
     int override_mood;
     int64_t override_until;
+    float attend;               /* 0 .. 1: how much it looks at the one in front of it */
     /* finger */
     bool down, petting, pet_done;
     int16_t down_x, down_y, last_x, last_y;
-    float path;
-    int64_t down_at, poke_at;
+    float path, lean, stroke;
+    int64_t down_at, poke_at, wince_at;
     uint8_t pokes;
     /* sound */
     float mouth, wide, loud, loud_ref, heard, heard_ref, heard_floor, ring, brow, brow_v;

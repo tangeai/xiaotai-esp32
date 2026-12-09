@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 /* The compact Mini profile (tirtc_idle_stack.c) gives the RTC stack's task
- * queue 2048 bytes. About once an hour the queue renews the signalling token
+ * queue 2048 bytes; where the build tells the stack's threads apart
+ * (tirtc_thread_stack.c) a product can give it less than the package's 8 KB
+ * (stack_queue_thread_bytes), and only then is a renewal handed over here.
+ * About once an hour the queue renews the signalling token
  * (svc_refresh_signal_token: an HTTP request with a name lookup), which took
  * 2608 bytes of the queue's stack on the bench; a queue that large for good
  * leaves an inbound call short of internal RAM. So the queue hands the
@@ -16,6 +19,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#if XIAOTAI_TIRTC_THREAD_ROLES
+#include "tirtc_thread_stack.h"
+#endif
 #include "xiaotai/port/log.h"
 #include "xiaotai/port/mem.h"
 
@@ -26,7 +32,8 @@ enum {
     HELPER_STACK_BYTES = 4096,
     /* Internal RAM left free after the helper's stack. An inbound call runs
      * with about 10 KiB free, an AI conversation or an outbound call with
-     * 20 KiB and more. */
+     * 20 KiB and more (ESP32-C3 Mini). Where internal RAM counts the RTC
+     * memory (about 14 KiB unused on ESP32-C6), a renewal goes ahead sooner. */
     RESERVE_BYTES = 16384,
     /* Negative: the RTC stack retries in a second (positive codes are HTTP). */
     DEFERRED = -1,
@@ -64,6 +71,9 @@ int __wrap_svc_refresh_signal_token(void *config, void *token, void *out, int ou
     const char *name = pcTaskGetName(NULL);
     if (!name || strcmp(name, "tg_taskq"))
         return __real_svc_refresh_signal_token(config, token, out, out_size, expires);
+#if XIAOTAI_TIRTC_THREAD_ROLES
+    if (!xt_tirtc_queue_compact()) return __real_svc_refresh_signal_token(config, token, out, out_size, expires);
+#endif
 
     if (!s_done) s_done = xSemaphoreCreateBinaryStatic(&s_done_memory);
     xiaotai_mem_stats_t mem;

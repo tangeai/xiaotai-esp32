@@ -125,10 +125,24 @@ static void set_state(xiaotai_transport_state_t state, xiaotai_transport_wait_t 
 
 /* ---------------------------------------------------------------- reserves */
 
-static void reserve_miss(uint32_t bytes)
+/* [owner, worker] A reserve block, asked of the heap only when a free block
+ * that large exists: a request bound to fail would count as an allocation
+ * failure, and after a connect the retry comes every XT_RESTORE_RETRY_MS for
+ * as long as the link keeps the heap split. Each miss is counted; only the
+ * first of a run is logged. */
+static void *reserve_alloc(uint32_t bytes)
 {
+    xiaotai_mem_stats_t stats;
+    xiaotai_mem_stats(XIAOTAI_MEM_INTERNAL, &stats);
+    void *block = stats.total && stats.largest_block < bytes ? NULL : xiaotai_mem_alloc(XIAOTAI_MEM_INTERNAL, bytes);
+    if (block) {
+        atomic_store(&xt.reserve_missing, false);
+        return block;
+    }
     atomic_fetch_add(&xt.counters.reserve_misses, 1U);
-    xiaotai_eventlog_warn(XT_LOG_SOURCE, "reserve_miss", 0, (int32_t)bytes);
+    if (!atomic_exchange(&xt.reserve_missing, true))
+        xiaotai_eventlog_warn(XT_LOG_SOURCE, "reserve_miss", 0, (int32_t)bytes);
+    return NULL;
 }
 
 /* [owner, worker] Takes the start reserve when the product has one, the
@@ -143,11 +157,8 @@ static void start_reserve_take(void)
     const bool wanted = !xt.stack_active && !xt.start_reserve && atomic_load(&xt.hold_count) == 0U;
     xiaotai_critical_exit(&xt.lock);
     if (!wanted) return;
-    void *block = xiaotai_mem_alloc(XIAOTAI_MEM_INTERNAL, bytes);
-    if (!block) {
-        reserve_miss(bytes);
-        return;
-    }
+    void *block = reserve_alloc(bytes);
+    if (!block) return;
     xiaotai_critical_enter(&xt.lock);
     if (!xt.stack_active && !xt.start_reserve && atomic_load(&xt.hold_count) == 0U) {
         xt.start_reserve = block;
@@ -200,11 +211,8 @@ static bool connect_reserve_take(void)
 {
     const uint32_t bytes = xt.config.connect_reserve_bytes;
     if (!bytes || xt.run.connect_reserve) return true;
-    void *block = xiaotai_mem_alloc(XIAOTAI_MEM_INTERNAL, bytes);
-    if (!block) {
-        reserve_miss(bytes);
-        return false;
-    }
+    void *block = reserve_alloc(bytes);
+    if (!block) return false;
     xt_account((int64_t)bytes);
     xiaotai_critical_enter(&xt.lock);
     xt.run.connect_reserve = block;
@@ -221,6 +229,7 @@ static void connect_reserve_drop(void)
     void *block = xt.run.connect_reserve;
     xt.run.connect_reserve = NULL;
     xt.run.connect_loan_generation = 0;
+    xt.run.inbound_loan = false;
     atomic_store(&xt.connect_result_generation, 0);
     xiaotai_critical_exit(&xt.lock);
     if (block) {
@@ -235,7 +244,9 @@ bool xt_connect_memory_ready(void)
     if (!xt.config.connect_reserve_bytes) return true;
     if (!xt.sync_ready) return false;
     xiaotai_critical_enter(&xt.lock);
-    const bool ready = xt.run.connect_reserve != NULL && !xt.run.connect_loan_generation;
+    /* Lent to an inbound link, it comes back once that link has gone: a
+     * request is admitted and waits for it (xt_connect_memory_lend). */
+    const bool ready = (xt.run.connect_reserve != NULL && !xt.run.connect_loan_generation) || xt.run.inbound_loan;
     xiaotai_critical_exit(&xt.lock);
     return ready;
 }
@@ -412,6 +423,7 @@ void xt_connect_memory_abandon_unsubmitted(void)
 
 xt_connect_memory_t xt_connect_memory_lend(uint32_t generation, xiaotai_err_t *error)
 {
+    if (xt.run.inbound_loan) return XT_CONNECT_MEMORY_WAIT;
     const bool threshold = xt.config.yield_connect_free_bytes || xt.config.yield_connect_block_bytes;
     const uint32_t waiting = xt.run.connect_wait_generation;
     if (threshold && (xt.run.connect_loan_generation || (waiting && waiting != generation) ||
@@ -451,26 +463,105 @@ xt_connect_memory_t xt_connect_memory_lend(uint32_t generation, xiaotai_err_t *e
 static void finish_restore(void)
 {
     xiaotai_critical_enter(&xt.lock);
+    const bool inbound = xt.run.inbound_loan;
     xt.run.connect_loan_generation = 0;
+    xt.run.inbound_loan = false;
     xiaotai_critical_exit(&xt.lock);
     xt.run.connect_retry_at = 0;
-    if (xt.run.yield_connect) {
+    if (xt.run.yield_connect || inbound) {
         xt.run.yield_connect = false;
+        /* No link is open after an inbound loan (reserve_retry). */
+        if (inbound) xt.run.yield_open = false;
         update_link_hold();
     }
     /* A request admitted before the prior loan can now be submitted. */
-    if (xt.config.yield_connect_free_bytes) xt_worker_kick();
+    if (xt.config.yield_connect_free_bytes || inbound) xt_worker_kick();
+}
+
+/* [worker] A link is open. */
+static bool opened_now(void)
+{
+    uint8_t requested = 0, open = 0, releasing = 0;
+    xt_links_count(&requested, &open, &releasing);
+    return open != 0U;
+}
+
+/* [worker] With yield_while_open and a link open, a lent reserve waits until
+ * DMA-capable memory (the internal RAM the link's own buffers come from)
+ * keeps XT_RESTORE_HEADROOM free beyond it. */
+static bool restore_waits_for_room(void)
+{
+    if (!xt.config.yield_while_open || !opened_now()) return false;
+    xiaotai_mem_stats_t stats;
+    memset(&stats, 0, sizeof(stats));
+    xiaotai_mem_stats(XIAOTAI_MEM_DMA, &stats);
+    return stats.total && stats.free < (size_t)xt.config.connect_reserve_bytes + XT_RESTORE_HEADROOM;
+}
+
+/* [worker] A link is open or still held by the stack. */
+static bool links_held(void)
+{
+    uint8_t requested = 0, open = 0, releasing = 0;
+    xt_links_count(&requested, &open, &releasing);
+    return open + releasing != 0U;
+}
+
+/* [worker] One attempt to take the connect reserve (back); a miss is tried
+ * again later. */
+static void reserve_retry(int64_t now)
+{
+    const bool lent = xt.run.connect_loan_generation != 0;
+    if (lent && xt.run.inbound_loan && links_held()) {
+        xt.run.connect_retry_at = 0; /* xt_run_links_changed asks again */
+        return;
+    }
+    if (lent && restore_waits_for_room()) {
+        xt.run.connect_retry_at = now + XT_RESTORE_RETRY_MS;
+        return;
+    }
+    if (connect_reserve_take()) {
+        if (lent) finish_restore();
+        maybe_release_start_hold();
+    } else {
+        xt.run.connect_retry_at = now + (lent ? XT_RESTORE_RETRY_MS : XT_RESERVE_RETRY_MS);
+    }
 }
 
 void xt_connect_memory_restore(uint32_t generation)
 {
     if (!generation || generation != xt.run.connect_loan_generation ||
         xt.run.stack != XT_STACK_UP || xt.run.connect_retry_at) return;
+    if (xt.config.yield_while_open && opened_now()) {
+        /* The link's own start-up comes first; the retry takes the reserve back. */
+        xt.run.connect_retry_at = xt_now_ms() + XT_RESTORE_OPEN_MS;
+        return;
+    }
     if (!connect_reserve_take()) {
         xt.run.connect_retry_at = xt_now_ms() + XT_RESTORE_RETRY_MS;
         return;
     }
     finish_restore();
+}
+
+/* [worker] A listener's link opened. The stack made that link's start-up
+ * allocations on its own, without a connect, and the session starts on top
+ * of them while the stack still holds memory of its first seconds: the
+ * connect reserve goes to the session until no link is open or held. */
+static void inbound_loan_begin(uint32_t generation)
+{
+    if (xt.run.connect_wait_generation || xt.run.yield_connect || xt.run.stack != XT_STACK_UP) return;
+    xiaotai_critical_enter(&xt.lock);
+    void *block = xt.run.connect_loan_generation ? NULL : xt.run.connect_reserve;
+    if (block) {
+        xt.run.connect_reserve = NULL;
+        xt.run.connect_loan_generation = generation;
+        xt.run.inbound_loan = true;
+    }
+    xiaotai_critical_exit(&xt.lock);
+    if (!block) return;
+    xt.run.connect_retry_at = 0;
+    xiaotai_mem_free(block);
+    xt_account(-(int64_t)xt.config.connect_reserve_bytes);
 }
 
 void xt_run_links_changed(void)
@@ -479,9 +570,19 @@ void xt_run_links_changed(void)
     uint8_t requested = 0, open = 0, releasing = 0;
     xt_links_count(&requested, &open, &releasing);
     if (open) {
-        xt.run.yield_open = true;
+        /* A session that needs signaling has it back once its link is open. */
+        xt.run.yield_open = !xt_links_open_needing_signaling();
+        if (!xt.run.inbound_loan) {
+            const uint32_t inbound = xt_links_open_inbound();
+            if (inbound) inbound_loan_begin(inbound);
+        }
+    } else if (xt.run.inbound_loan) {
+        /* The reserve comes back first, then signaling (finish_restore). */
+        if (!releasing) xt.run.connect_retry_at = xt_now_ms();
     } else if (requested + releasing == 0U) {
         xt.run.yield_open = false;
+        /* The link went before XT_RESTORE_OPEN_MS: the reserve comes back now. */
+        if (xt.run.connect_loan_generation && xt.run.connect_retry_at) xt.run.connect_retry_at = xt_now_ms();
     }
     update_link_hold();
 }
@@ -599,6 +700,11 @@ static void begin_start(int64_t now, xt_account_t *account)
         .endpoint = account->endpoint,
         .send_buffer_bytes = xt.send_buffer_bytes,
         .vendor_idle_stack_bytes = c->vendor_idle_stack_bytes,
+        .stack_thread_bytes = c->stack_thread_bytes,
+        .stack_signal_thread_bytes = c->stack_signal_thread_bytes,
+        .stack_inbound_thread_bytes = c->stack_inbound_thread_bytes,
+        .stack_outbound_thread_bytes = c->stack_outbound_thread_bytes,
+        .stack_queue_thread_bytes = c->stack_queue_thread_bytes,
         .links = xt.links_max,
         .network_kind = xt.run.network_kind,
         .poll_timeout_ms = c->poll_timeout_ms,
@@ -970,15 +1076,7 @@ static void handle_timers(int64_t now)
         set_start_hold(0, 0, false, xt.run.start_hold_until);
         xiaotai_platform_signaling_release(hold);
     }
-    if (xt.run.connect_retry_at && now >= xt.run.connect_retry_at && xt.run.stack == XT_STACK_UP) {
-        const bool lent = xt.run.connect_loan_generation != 0;
-        if (connect_reserve_take()) {
-            if (lent) finish_restore();
-            maybe_release_start_hold();
-        } else {
-            xt.run.connect_retry_at = now + (lent ? XT_RESTORE_RETRY_MS : XT_RESERVE_RETRY_MS);
-        }
-    }
+    if (xt.run.connect_retry_at && now >= xt.run.connect_retry_at && xt.run.stack == XT_STACK_UP) reserve_retry(now);
 }
 
 static void evaluate(int64_t now)

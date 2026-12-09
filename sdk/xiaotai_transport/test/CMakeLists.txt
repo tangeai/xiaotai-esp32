@@ -65,6 +65,12 @@ foreach(abi IN LISTS tirtc_abis)
         SOURCES fake_tirtc/backend_test.c ../esp-idf/tirtc_options.c ../esp-idf/tirtc_backend.c ../esp-idf/tirtc_log.c
         INCLUDE_ONLY xiaotai_transport INCLUDE ../src "${tirtc_fixture_root}/${tirtc_headers}")
     target_compile_definitions(${test} PRIVATE "TIRTC_SDK_SSL_SUPPORT=${ssl}")
+    # One header set also stands for a package that lets the thread stack be set.
+    if(abi STREQUAL "tls")
+        target_compile_definitions(${test} PRIVATE TIRTC_SDK_THREAD_STACK_SETTER=1)
+    else()
+        target_compile_definitions(${test} PRIVATE TIRTC_SDK_THREAD_STACK_SETTER=0)
+    endif()
     if(abi STREQUAL "mini_retirement")
         target_compile_definitions(${test} PRIVATE XIAOTAI_TIRTC_PUBLISHED_RETIREMENT_BARRIER=1)
     endif()
@@ -89,13 +95,15 @@ if(tirtc_mini)
                       ../esp-idf/tirtc_options.c ../esp-idf/tirtc_backend.c ../esp-idf/tirtc_log.c
                       LINK xiaotai_transport INCLUDE ../src "${tirtc_fixture_root}/variants/xmini/include")
     target_compile_definitions(transport_mini_cancel PRIVATE XIAOTAI_TEST_MINI_CANCEL=1
-                               XIAOTAI_TIRTC_EXPECT_PENDING_CLOSE=1 TIRTC_SDK_SSL_SUPPORT=1)
+                               XIAOTAI_TIRTC_EXPECT_PENDING_CLOSE=1 TIRTC_SDK_SSL_SUPPORT=1
+                               TIRTC_SDK_THREAD_STACK_SETTER=0)
 
     foreach(test IN ITEMS transport_idle_stack transport_idle_stack_compact)
         xiaotai_host_test(${test} SOURCES fake_tirtc/idle_stack_test.c fake_tirtc/idle_stack_kernel.c
                           ../esp-idf/tirtc_idle_stack.c INCLUDE_ONLY xiaotai_transport
                           INCLUDE ../src ../esp-idf fake_freertos "${tirtc_fixture_root}/variants/xmini/include")
-        target_compile_definitions(${test} PRIVATE XIAOTAI_TIRTC_IDLE_STACK_POLICY=1 TIRTC_SDK_SSL_SUPPORT=1)
+        target_compile_definitions(${test} PRIVATE XIAOTAI_TIRTC_IDLE_STACK_POLICY=1 TIRTC_SDK_SSL_SUPPORT=1
+                                   TIRTC_SDK_THREAD_STACK_SETTER=0)
         target_link_options(${test} PRIVATE
             "LINKER:--wrap=xTaskCreatePinnedToCore,--defsym=__xt_idle_stack_origin_first=__start_sdk_idle_caller,--defsym=__xt_idle_stack_origin_limit=__stop_sdk_idle_caller")
     endforeach()
@@ -112,6 +120,18 @@ xiaotai_host_test(transport_session_stack SOURCES fake_tirtc/session_stack_test.
 target_compile_definitions(transport_session_stack PRIVATE CONFIG_FREERTOS_CHECK_STACKOVERFLOW_CANARY=1)
 target_link_options(transport_session_stack PRIVATE
     "LINKER:--wrap=rtc_thread_create,--defsym=_xt_session_inbound_start=__start_fixture_in,--defsym=_xt_session_inbound_end=__stop_fixture_in,--defsym=_xt_session_outbound_start=__start_fixture_out,--defsym=_xt_session_outbound_end=__stop_fixture_out")
+
+xiaotai_host_test(transport_thread_stack SOURCES fake_tirtc/thread_stack_test.c fake_tirtc/thread_stack_creator.c
+                  ../esp-idf/tirtc_thread_stack.c INCLUDE_ONLY xiaotai_transport INCLUDE ../esp-idf fake_freertos)
+target_link_options(transport_thread_stack PRIVATE "LINKER:--wrap=freertos_ThreadCreateWithStackSize")
+
+# The same token-refresh handoff where the thread roles are linked: only a
+# compact queue hands it over.
+xiaotai_host_test(transport_refresh_roles SOURCES fake_tirtc/refresh_stack_test.c fake_tirtc/refresh_stack_svc.c
+                  ../esp-idf/tirtc_refresh_stack.c INCLUDE_ONLY xiaotai_transport
+                  INCLUDE ../esp-idf fake_tirtc fake_freertos)
+target_compile_definitions(transport_refresh_roles PRIVATE XIAOTAI_TIRTC_THREAD_ROLES=1)
+target_link_options(transport_refresh_roles PRIVATE "LINKER:--wrap=svc_refresh_signal_token")
 
 xiaotai_host_test(transport_input_lifetime SOURCES wp6_test.c fakes.c LINK xiaotai_transport INCLUDE ../src)
 if(TEST transport_input_lifetime)

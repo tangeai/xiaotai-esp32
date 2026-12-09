@@ -4,5 +4,6 @@
   "optional_depends": ["media"],
   "needs": ["display"],
   "start": false,
+  "live_captions": true,
   "options": {"UI_LVGL": true}
 }

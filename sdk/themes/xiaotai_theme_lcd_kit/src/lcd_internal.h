@@ -3,6 +3,7 @@
 
 #include "lcd_layout.h"
 #include "xiaotai/theme_lcd.h"
+#include "xiaotai/theme_lcd_caption.h"
 #include "xiaotai/theme_lcd_config.h"
 #include "../assets/lcd_icons.h"
 
@@ -63,6 +64,10 @@ typedef struct {
     /* The size 320 x 240 logical units map to on this layer: the page area
      * for a page, and the same for an overlay, whose panel is a part of it. */
     lcd_layout_t unit;
+    /* HOME, TALK: the box that clips `body` (in the caption panel), and the
+     * page of what is being said that it shows. */
+    lv_obj_t *words;
+    xiaotai_theme_lcd_caption_t caption;
     uint8_t speaker;
     bool home, calendar;
 } lcd_layer_t;
@@ -115,6 +120,13 @@ void lcd_text(lv_obj_t *obj, const char *text);
 /* Running text for a label `width` pixels wide: no line begins with a closing
  * mark (，。？”) or ends with an opening one, which LVGL's breaking allows. */
 void lcd_prose(lcd_state_t *s, lv_obj_t *obj, const char *text, int32_t width);
+/* One line of such text from `at`: where it ends (NULL at the end of the
+ * text); *lvgl, if given: where LVGL alone would have broken it. */
+const char *lcd_prose_line(const char *at, const lv_font_t *font, int32_t width, const char **lvgl);
+/* Where the line [line, end) may end sooner, at its last pause (the end of a
+ * sentence or a phrase, after the quote that closes with it) that leaves at
+ * least `least` pixels of it; NULL when it has none or already ends at one. */
+const char *lcd_prose_pause(const char *line, const char *end, const lv_font_t *font, int32_t least);
 void lcd_visible(lv_obj_t *obj, bool visible);
 void lcd_enable(lv_obj_t *obj, bool enabled);
 int32_t lcd_dp(const lcd_state_t *s, int32_t pixels);

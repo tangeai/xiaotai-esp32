@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "soc/soc_caps.h"
+#include "ui_lvgl_mem.h"
 #include "ui_lvgl_ppa.h"
 #include "xiaotai/ui_config.h"
 
@@ -457,7 +458,8 @@ xiaotai_err_t ui_lvgl_port_open(ui_display_t *display, lv_display_t **out)
         (!rgb565 || desc->rotation || (desc->flags & XIAOTAI_DISPLAY_SWAP_BYTES))))
         return XIAOTAI_ERR_NOT_SUPPORTED;
     if (!desc->width || !desc->height ||
-        ((desc->flags & XIAOTAI_DISPLAY_EVEN_AREAS) && (desc->rotation & 1U) && (partial || (desc->height & 1U))))
+        ((desc->flags & (XIAOTAI_DISPLAY_EVEN_AREAS | XIAOTAI_DISPLAY_EVEN_ROWS)) && (desc->rotation & 1U) &&
+         (partial || ((desc->height | desc->width) & 1U))))
         return XIAOTAI_ERR_INVALID_SIZE;
     const size_t rows = partial && desc->transfer_pixels
         ? desc->transfer_pixels / desc->width : desc->height;
@@ -571,5 +573,7 @@ void ui_lvgl_port_close(ui_display_t *display, lv_display_t *root)
 void ui_lvgl_port_reset(void) { ui_lvgl_ppa_reset(); }
 
 void ui_lvgl_port_report(char *words, size_t capacity) { ui_lvgl_ppa_report(words, capacity); }
+
+void ui_lvgl_port_memory(char *words, size_t capacity) { ui_lvgl_mem_report(words, capacity); }
 
 xiaotai_err_t ui_lvgl_port_accelerate(bool on) { return ui_lvgl_ppa_enable(on); }

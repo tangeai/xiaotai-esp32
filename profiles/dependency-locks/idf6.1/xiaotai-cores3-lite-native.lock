@@ -255,6 +255,6 @@ direct_dependencies:
 - espressif/esp_new_jpeg
 - espressif/mqtt
 - lvgl/lvgl
-manifest_hash: 843d4a6b5dac4fc297e4eab4b8af379a3b77649741d42b965738c557e15d3f13
+manifest_hash: a0e70597e801616e9d7ef39aff730e8dfac967085944036b5099a511eb7edbb9
 target: esp32s3
 version: 3.0.0

@@ -32,3 +32,8 @@ void xt_memtrace_failed(size_t bytes, uintptr_t caller, unsigned operation, size
 void xt_memtrace_status(xt_memtrace_status_t *out);
 bool xt_memtrace_record(unsigned slot, xt_memtrace_record_t *out);
 bool xt_memtrace_failure(unsigned slot, xt_memtrace_failure_t *out);
+/* Extra AT+MEMTRACE lines about the RTC stack's threads: "+MEMTRACE-THREAD:
+ * role= created= stack= ended= ended_min_free= untracked= relay_sends=
+ * relay_send_depth= relay_finds= relay_find_depth=", one per role. Weak and
+ * empty in the portable core; a backend that tracks its threads defines it. */
+void xt_memtrace_threads(void (*write)(void *ctx, const char *line), void *ctx);

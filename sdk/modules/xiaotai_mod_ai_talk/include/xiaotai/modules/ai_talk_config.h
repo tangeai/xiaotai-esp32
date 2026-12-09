@@ -34,6 +34,14 @@
  * session reply ends the conversation by the handshake deadline. */
 #define XIAOTAI_AI_TALK_DROPPED_ENDS XIAOTAI_CONFIG_BOOL(CONFIG_XIAOTAI_AI_TALK_DROPPED_ENDS, 0)
 
+/* The answer's last sentences are kept with when each is heard, for a display
+ * that shows the one being heard (xiaotai_ai_talk_voice): 64 bytes allocated
+ * at start, and the default caption without external RAM holds two sentences.
+ * Off: xiaotai_ai_talk_voice answers false, and an answer's caption keeps its
+ * latest sentences that fit. The product selection turns it on for a theme
+ * with live captions (theme.json "live_captions"). */
+#define XIAOTAI_AI_TALK_SENTENCES XIAOTAI_CONFIG_BOOL(CONFIG_XIAOTAI_AI_TALK_SENTENCES, 0)
+
 /* Tools the registry holds (xiaotai_ai_talk_tool_register), each one name the
  * service may ask for. One entry is 20 bytes of static memory, so a product
  * without external RAM sets the number its applications register. */

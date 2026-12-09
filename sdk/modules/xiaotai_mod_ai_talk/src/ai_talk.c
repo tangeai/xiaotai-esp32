@@ -521,6 +521,14 @@ static void handshake(const ai_talk_message_t *message)
     pause_signaling();
 }
 
+/* The answer was cut short: its words go at once. */
+static void hush(void)
+{
+    if (!ai_talk_caption_hush()) return;
+    const xiaotai_args_t args = {.value = ai_talk_caption_revision()};
+    if (xiaotai_event_emit(XIAOTAI_EVENT_AI_TALK_CAPTION, &args, NULL, 0) != XIAOTAI_OK) ++s_talk.diag.events_lost;
+}
+
 static void on_command(void *context, uint32_t generation, const xiaotai_link_command_t *command)
 {
     (void)context;
@@ -565,6 +573,7 @@ static void on_command(void *context, uint32_t generation, const xiaotai_link_co
         phase(XIAOTAI_AI_TALK_LISTENING);
     } else if (ai_talk_message_is(&message, "interrupt")) {
         (void)xiaotai_media_flush(s_talk.media);
+        hush();
         phase(XIAOTAI_AI_TALK_LISTENING);
     } else if (ai_talk_message_is(&message, "end_session")) {
         remote_end();
@@ -587,6 +596,7 @@ static xiaotai_err_t connect(const ai_talk_credentials_t *credentials)
             },
             .command_max_bytes = s_talk.config.command_max_bytes,
             .command_pool_bytes = s_talk.config.command_pool_bytes,
+            .signaling_optional = true,   /* the conversation runs and ends over the link */
         },
     };
     const void *video = NULL;
@@ -793,6 +803,7 @@ static xiaotai_err_t speech_command(uint32_t session, bool interrupt)
     if (err != XIAOTAI_OK) {
         fail(XIAOTAI_AI_TALK_END_NETWORK, err);
     } else if (interrupt) {
+        hush();
         phase(XIAOTAI_AI_TALK_LISTENING);
     }
     return err;
@@ -888,7 +899,10 @@ static void normalize_config(void)
     if (!cfg->token_timeout_ms) cfg->token_timeout_ms = 17000U;
     if (!cfg->connect_timeout_ms) cfg->connect_timeout_ms = 12000U;
     if (!cfg->handshake_timeout_ms) cfg->handshake_timeout_ms = 10000U;
-    if (!cfg->caption_bytes) cfg->caption_bytes = external ? 4096U : 193U;
+    /* Without external RAM, where the answer is shown as it is heard: the sentence being heard and the
+     * next, the longest of 291 answer sentences on the bench being 135 bytes (2026-12-08), with some to
+     * spare. */
+    if (!cfg->caption_bytes) cfg->caption_bytes = external ? 4096U : XIAOTAI_AI_TALK_SENTENCES ? 289U : 193U;
     if (!cfg->command_max_bytes) cfg->command_max_bytes = XIAOTAI_LINK_COMMAND_DEFAULT_BYTES;
     if (!cfg->command_pool_bytes) {
         const uint32_t minimum = external ? 8192U : 4096U;

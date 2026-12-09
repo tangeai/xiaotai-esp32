@@ -134,8 +134,13 @@ def audit(baseline=None, path_map=None):
             expected_target = name.removeprefix("generic-") if name.startswith("generic-") else contract["target"]
             if contract["target"] != expected_target:
                 problems.append(f"SDK identity changed: {key}")
+            differ = entry.get("headers_differ", {})
             for header, digest in contract.get("headers", {}).items():
-                if sha256(include / "tirtc" / header) != digest:
+                # A header the package extends is its own: check it in the unpacked archive.
+                where = unpacked / "include" if header in differ and "path" in entry else include
+                if header in differ and not (where / "tirtc" / header).is_file():
+                    continue
+                if sha256(where / "tirtc" / header) != digest:
                     problems.append(f"SDK header changed: {key} {header}")
             if "xmini_contract" in contract:
                 diagnostic = ROOT / "sdk/xiaotai_transport/esp-idf/include/tgtrp_internal_diag.h"

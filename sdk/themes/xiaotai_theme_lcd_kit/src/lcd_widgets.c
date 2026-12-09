@@ -80,6 +80,55 @@ static bool joint(char c) { return c == ':' || c == '-' || c == '.' || c == '/' 
 
 static bool opening(const char *at) { return one_of("“‘（《【([", at); }
 
+const char *lcd_prose_line(const char *at, const lv_font_t *font, int32_t width, const char **lvgl)
+{
+    lv_text_attributes_t attributes = {0};
+    attributes.max_width = width;
+    const uint32_t n = *at ? lv_text_get_next_line(at, LV_TEXT_LEN_MAX, font, NULL, &attributes) : 0;
+    if (!n) return NULL;
+    const char *next = at + n, *cut = next;
+    if (*next && next[-1] != '\n') {
+        for (int moved = 0; moved < 3 && cut > at; ++moved) {
+            const char *last = char_before(at, cut);
+            if (!closing(cut) && !opening(last)) break;
+            cut = last;
+        }
+        /* "7:30", "Wi-Fi": LVGL breaks after the mark, the reader does not; and
+         * "60%" stays whole when the "%" above took the cut back into it. */
+        if (cut > at && word(*cut) && (word(cut[-1]) || joint(cut[-1]))) {
+            const char *start = cut;
+            while (start > at && (word(start[-1]) || joint(start[-1]))) --start;
+            if (start > at && cut - start <= 12) cut = start;
+        }
+    }
+    if (cut <= at) cut = next;   /* a line of nothing but marks stays as it is */
+    if (lvgl) *lvgl = next;
+    return cut;
+}
+
+/* The end of a sentence or a phrase. A Latin mark is one before a space only:
+ * "OK, then" pauses, "7:30" and "3.5" do not. */
+static bool pause_mark(const char *at)
+{
+    if (one_of("。！？…；，、：", at)) return true;
+    return one_of("!?;,.:", at) && (at[1] == ' ' || at[1] == '\n' || at[1] == '\0');
+}
+
+const char *lcd_prose_pause(const char *line, const char *end, const lv_font_t *font, int32_t least)
+{
+    for (const char *at = end; at > line; at = char_before(line, at)) {
+        if (closing(at)) continue;   /* the next line would begin with it */
+        /* The mark, before the quotes or brackets that close with it: 好。” */
+        const char *mark = char_before(line, at);
+        for (int k = 0; k < 2 && mark > line && closing(mark) && !pause_mark(mark); ++k) mark = char_before(line, mark);
+        if (!pause_mark(mark)) continue;
+        if (at == end) return NULL;   /* the line ends at one already */
+        lv_text_attributes_t attributes = {0};
+        return lv_text_get_width(line, (uint32_t)(at - line), font, &attributes) >= least ? at : NULL;
+    }
+    return NULL;
+}
+
 void lcd_prose(lcd_state_t *s, lv_obj_t *obj, const char *text, int32_t width)
 {
     if (!text) text = "";
@@ -90,32 +139,12 @@ void lcd_prose(lcd_state_t *s, lv_obj_t *obj, const char *text, int32_t width)
         lcd_text(obj, text);
         return;
     }
-    lv_text_attributes_t attributes = {0};
-    attributes.max_width = width;
     size_t used = 0;
-    const char *at = text;
-    while (*at) {
-        const uint32_t n = lv_text_get_next_line(at, LV_TEXT_LEN_MAX, s->m.text, NULL, &attributes);
-        if (!n) break;
-        const char *next = at + n, *cut = next;
-        if (*next && next[-1] != '\n') {
-            for (int moved = 0; moved < 3 && cut > at; ++moved) {
-                const char *last = char_before(at, cut);
-                if (!closing(cut) && !opening(last)) break;
-                cut = last;
-            }
-            /* "7:30", "Wi-Fi": LVGL breaks after the mark, the reader does not. */
-            if (cut > at && word(*cut) && joint(cut[-1])) {
-                const char *start = cut;
-                while (start > at && (word(start[-1]) || joint(start[-1]))) --start;
-                if (start > at && cut - start <= 12) cut = start;
-            }
-        }
-        if (cut <= at) cut = next;   /* a line of nothing but marks stays as it is */
+    const char *at = text, *next = NULL;
+    for (const char *cut; (cut = lcd_prose_line(at, s->m.text, width, &next)) != NULL; at = cut) {
         memcpy(out + used, at, (size_t)(cut - at));
         used += (size_t)(cut - at);
         if (cut != next) out[used++] = '\n';
-        at = cut;
     }
     const size_t rest = strlen(at);
     memcpy(out + used, at, rest + 1U);

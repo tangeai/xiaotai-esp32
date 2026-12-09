@@ -19,9 +19,12 @@ xiaotai_err_t xt_spi_bus_open(const xiaotai_panel_spi_config_t *config, size_t t
 #ifndef XIAOTAI_SPI_EXTERNAL_DMA
     if (config->external_dma) return XIAOTAI_ERR_NOT_SUPPORTED;
 #endif
+    const bool quad = config->quad;
     const spi_bus_config_t bus = {
-        .mosi_io_num = config->mosi_pin, .sclk_io_num = config->sclk_pin,
-        .miso_io_num = -1, .quadwp_io_num = -1, .quadhd_io_num = -1,
+        .data0_io_num = config->mosi_pin, .sclk_io_num = config->sclk_pin,
+        .data1_io_num = quad ? config->quad_pins[0] : -1,
+        .data2_io_num = quad ? config->quad_pins[1] : -1,
+        .data3_io_num = quad ? config->quad_pins[2] : -1,
         .max_transfer_sz = (int)transfer_bytes,
     };
     return spi_bus_initialize(config->host, &bus, SPI_DMA_CH_AUTO);
@@ -41,10 +44,11 @@ xiaotai_err_t xt_spi_bus_close(int host)
 xiaotai_err_t xt_spi_io_open(const xiaotai_panel_spi_config_t *config, void **out)
 {
     const esp_lcd_panel_io_spi_config_t io_config = {
-        .cs_gpio_num = config->cs_pin, .dc_gpio_num = config->dc_pin,
+        .cs_gpio_num = config->cs_pin, .dc_gpio_num = config->quad ? -1 : config->dc_pin,
         .pclk_hz = config->hz, .spi_mode = config->spi_mode,
-        .trans_queue_depth = config->queue_depth, .lcd_cmd_bits = 8, .lcd_param_bits = 8,
-        .flags.psram_dma_direct = config->external_dma,
+        /* Quad: opcode, command and address in one 32-bit phase. */
+        .trans_queue_depth = config->queue_depth, .lcd_cmd_bits = config->quad ? 32 : 8, .lcd_param_bits = 8,
+        .flags.psram_dma_direct = config->external_dma, .flags.quad_mode = config->quad,
     };
     esp_lcd_panel_io_handle_t io = NULL;
     esp_err_t (*new_io)(esp_lcd_spi_bus_handle_t, const esp_lcd_panel_io_spi_config_t *,
@@ -93,9 +97,9 @@ xiaotai_err_t xt_spi_panel_setup(void *panel, const xiaotai_panel_spi_config_t *
     return err;
 }
 
-xiaotai_err_t xt_spi_panel_on(void *panel)
+xiaotai_err_t xt_spi_panel_on(void *panel, bool on)
 {
-    return esp_lcd_panel_disp_on_off(panel, true);
+    return esp_lcd_panel_disp_on_off(panel, on);
 }
 
 xiaotai_err_t xt_spi_draw(void *panel, const xiaotai_rect_t *a, const void *pixels)

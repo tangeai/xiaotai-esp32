@@ -185,16 +185,20 @@ static inline void on_worker(void (*fn)(void))
     settle();
 }
 
-/* True when the event log holds this label of the transport. */
-static inline bool logged(const char *label)
+/* How often the event log holds this label of the transport. */
+static inline size_t log_count(const char *label)
 {
     static xiaotai_eventlog_entry_t entries[256];
     const size_t count = xiaotai_eventlog_read(0, entries, 256);
+    size_t found = 0;
     for (size_t i = 0; i < count && i < 256; ++i) {
-        if (strcmp(entries[i].source, XT_LOG_SOURCE) == 0 && strcmp(entries[i].label, label) == 0) return true;
+        if (strcmp(entries[i].source, XT_LOG_SOURCE) == 0 && strcmp(entries[i].label, label) == 0) ++found;
     }
-    return false;
+    return found;
 }
+
+/* True when the event log holds this label of the transport. */
+static inline bool logged(const char *label) { return log_count(label) != 0U; }
 
 /* ------------------------------------------------------------- boot */
 

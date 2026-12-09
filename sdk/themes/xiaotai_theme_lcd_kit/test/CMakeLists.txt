@@ -33,6 +33,7 @@ xiaotai_host_test(theme_lcd_face SOURCES face_test.c LINK xiaotai_theme_lcd_kit
                   INCLUDE ../src ROLES lvgl)
 xiaotai_host_test(theme_lcd_face_life SOURCES face_life_test.c LINK xiaotai_theme_lcd_kit m
                   INCLUDE ../src ROLES lvgl)
+xiaotai_host_test(theme_lcd_simple_face SOURCES simple_face_test.c LINK xiaotai_theme_lcd_kit lvgl::lvgl ROLES lvgl)
 xiaotai_host_test(theme_lcd_almanac SOURCES almanac_test.c LINK xiaotai_theme_lcd_kit
                   INCLUDE ../src ROLES lvgl)
 add_test(NAME theme_lcd_almanac_source
@@ -53,3 +54,7 @@ foreach(case IN ITEMS list code call notice)
         target_compile_definitions(theme_lcd_${case} PRIVATE LCD_PAGES_CASE="${case}")
     endif()
 endforeach()
+# theme_lcd_caption: a long caption a page at a time from its beginning, and
+# the 26 px face's enlarged stand-in for what it lacks.
+xiaotai_host_test(theme_lcd_caption SOURCES caption_test.c "${ui_fixture}/ui_fake_board.cc"
+                  LINK xiaotai_theme_lcd_kit lvgl::lvgl INCLUDE "${ui_fixture}" ROLES lvgl)

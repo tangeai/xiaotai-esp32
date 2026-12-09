@@ -40,7 +40,7 @@ Xmini-C3-V3 的引脚和面板方向依据它的 `main/boards/xmini/c3-v3/config
 | --- | --- | --- |
 | 屏幕人物贴图包（[character.pack](sdk/themes/xiaotai_theme_character/assets/character.pack)） | 项目自己做的原创形象“小钛”，用图像生成模型出图，不含第三方美术素材；由 [bake.py](tools/character/bake.py) 按[配方](tools/character/recipes/xiaotai.json)切成底图、眼嘴贴片和姿势图，详见[素材说明](sdk/themes/xiaotai_theme_character/assets/README.md) | 项目自有 |
 | [唤醒模型“你好小钛”](sdk/xiaotai_wake/esp-idf/model/README.md) | 项目所有者提供 | 所有者确认按 MIT 再分发，仅限当前随附的模型 |
-| 18 px 中文字库（[components/xiaotai_lvgl/fonts](components/xiaotai_lvgl/fonts/)，五款彩屏产品共用） | 主字库和补充字库中的 97 个字形由 Noto Sans SC Medium（500）生成。主字库只省略上游源没有的 `U+2252`；补充字库另外保留 34 个原位图，清单及来源哈希见 [font_source.json](components/xiaotai_lvgl/fonts/font_source.json) | Noto 生成部分：[SIL OFL 1.1](components/xiaotai_lvgl/fonts/source/OFL-NotoSansSC.txt)。34 个原位图沿用原授权，未改为 OFL；这些旧位图的原始字体文件不随附。 |
+| 18 px 中文字库（[components/xiaotai_lvgl/fonts](components/xiaotai_lvgl/fonts/)，六款彩屏产品共用） | 主字库和补充字库中的 97 个字形由 Noto Sans SC Medium（500）生成。主字库只省略上游源没有的 `U+2252`；补充字库另外保留 34 个原位图，清单及来源哈希见 [font_source.json](components/xiaotai_lvgl/fonts/font_source.json) | Noto 生成部分：[SIL OFL 1.1](components/xiaotai_lvgl/fonts/source/OFL-NotoSansSC.txt)。34 个原位图沿用原授权，未改为 OFL；这些旧位图的原始字体文件不随附。 |
 | [彩屏表情](sdk/themes/xiaotai_theme_lcd_kit/assets/NOTICE.md) | 由本项目的代码画出，没有图片素材；造型沿用小钛原来的表情，彩屏主题套件只编译一份 | 代码 MIT；原造型由项目所有者确认可随小钛 SDK 和固件内部使用、公开分发 |
 | WT99 门禁 18–32 px 字库 | Noto Sans SC，[生成清单](apps/xiaotai_app_door/assets/fonts/manifest.json) | [SIL OFL 1.1](components/xiaotai_lvgl/fonts/source/OFL-NotoSansSC.txt) |
 | WT99 时钟字库 | Inter Light，[生成清单](apps/xiaotai_app_door/assets/source/inter/manifest.json) | [SIL OFL 1.1](apps/xiaotai_app_door/assets/source/inter/OFL.txt) |

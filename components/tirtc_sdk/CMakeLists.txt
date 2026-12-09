@@ -40,6 +40,15 @@ execute_process(COMMAND "${CMAKE_NM}" -A "${sdk_dir}/libTiRTC.a"
 include("${CMAKE_CURRENT_LIST_DIR}/http_contract.cmake")
 tirtc_http_capability("${contract}" "${sdk_symbols}" sdk_ssl_support)
 target_compile_definitions(${COMPONENT_LIB} PUBLIC TIRTC_SDK_SSL_SUPPORT=${sdk_ssl_support})
+# Whether the stack of the threads the SDK creates for listeners and links can
+# be set (TGWebRTC tgtrp_set_thread_stack_size) also comes from the archive.
+if(sdk_symbols MATCHES "[ 	]T tgtrp_set_thread_stack_size(?
+|$)")
+    set(sdk_thread_stack_setter 1)
+else()
+    set(sdk_thread_stack_setter 0)
+endif()
+target_compile_definitions(${COMPONENT_LIB} PUBLIC TIRTC_SDK_THREAD_STACK_SETTER=${sdk_thread_stack_setter})
 set(idf_version "${IDF_VERSION_MAJOR}.${IDF_VERSION_MINOR}.${IDF_VERSION_PATCH}")
 string(JSON expected_idf GET "${contract}" idf_version)
 if(NOT idf_version VERSION_EQUAL expected_idf)

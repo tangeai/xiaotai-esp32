@@ -8,6 +8,14 @@
 #error TiRTC TLS capability must come from the selected archive contract
 #endif
 
+#if !defined(TIRTC_SDK_THREAD_STACK_SETTER) || (TIRTC_SDK_THREAD_STACK_SETTER != 0 && TIRTC_SDK_THREAD_STACK_SETTER != 1)
+#error The TiRTC thread stack setting must come from the selected archive
+#endif
+#if TIRTC_SDK_THREAD_STACK_SETTER
+/* TGWebRTC: before tgtrp_init (inside TiRtcInit); 0 restores its default. */
+void tgtrp_set_thread_stack_size(uint32_t stack_size);
+#endif
+
 #if __has_include("tirtc/tgtrp.h")
 #include "tirtc/tgtrp.h"
 #define XT_TIRTC_TGTRP 1

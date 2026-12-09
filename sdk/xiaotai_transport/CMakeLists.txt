@@ -95,6 +95,42 @@ if(ESP_PLATFORM)
         message(FATAL_ERROR "TIRTC_IDLE_STACK_COMPACT requires the audited ESP32-C3 Mini archive, IDF 6.0.2, "
             "single-core FreeRTOS canary and no external RAM")
     endif()
+    # The RTC stack's threads by role (esp-idf/tirtc_thread_stack.c): signal,
+    # inbound and outbound threads get their stack_*_thread_bytes. Only where
+    # the package starts its
+    # threads through its platform layer and no other policy wraps that call
+    # (the audited Xmini archive above, the S3 external-RAM policy of
+    # components/tirtc_sdk).
+    if(NOT xt_idle_stack_linked AND NOT (IDF_TARGET STREQUAL "esp32s3" AND CONFIG_SPIRAM))
+        execute_process(COMMAND "${CMAKE_NM}" -A "${sdk_dir}/libTiRTC.a"
+            OUTPUT_VARIABLE xt_sdk_symbols COMMAND_ERROR_IS_FATAL ANY)
+        if(xt_sdk_symbols MATCHES "[ \t]T freertos_ThreadCreateWithStackSize"
+           AND xt_sdk_symbols MATCHES "rtc_thread\\.o:[ \t]+U freertos_ThreadCreateWithStackSize")
+            target_sources(${COMPONENT_LIB} PRIVATE esp-idf/tirtc_thread_stack.c)
+            target_compile_definitions(${COMPONENT_LIB} PRIVATE XIAOTAI_TIRTC_THREAD_ROLES=1)
+            target_link_libraries(${COMPONENT_LIB} INTERFACE
+                "-Wl,-u,__wrap_freertos_ThreadCreateWithStackSize,--wrap=freertos_ThreadCreateWithStackSize")
+            if(xt_sdk_symbols MATCHES "taskq\\.o:[ \t]+U freertos_ThreadCreateWithStackSize"
+               AND xt_sdk_symbols MATCHES "svc\\.o:[0-9a-f]+ T svc_refresh_signal_token"
+               AND xt_sdk_symbols MATCHES "tiRTC\\.o:[ \t]+U svc_refresh_signal_token")
+                # A task queue given less than the package asks for
+                # (stack_queue_thread_bytes) hands its token renewal to a
+                # short-lived task; with the package's size the call goes
+                # straight through.
+                target_sources(${COMPONENT_LIB} PRIVATE esp-idf/tirtc_refresh_stack.c)
+                target_link_libraries(${COMPONENT_LIB} INTERFACE
+                    "-Wl,-u,__wrap_svc_refresh_signal_token,--wrap=svc_refresh_signal_token")
+            endif()
+            if(CONFIG_XIAOTAI_TRANSPORT_MEMTRACE
+               AND xt_sdk_symbols MATCHES "[ \t]T turn_agent_send"
+               AND xt_sdk_symbols MATCHES "[ \t]T turn_agent_allocation_find_by_relay")
+                # Diagnostics: where the relay path is entered and how deep.
+                target_compile_definitions(${COMPONENT_LIB} PRIVATE XIAOTAI_TIRTC_RELAY_PROBES=1)
+                target_link_libraries(${COMPONENT_LIB} INTERFACE
+                    "-Wl,--wrap=turn_agent_send,--wrap=turn_agent_allocation_find_by_relay")
+            endif()
+        endif()
+    endif()
     if(CONFIG_XIAOTAI_TRANSPORT_MEMTRACE)
         # Pull the wrapper object out of the archive even when the linker
         # finds TiRTC's first allocator reference after scanning transport.

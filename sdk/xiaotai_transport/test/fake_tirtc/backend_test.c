@@ -31,13 +31,13 @@ __attribute__((weak)) bool xiaotai_log_enabled(uint8_t level, const char *tag)
 #define FIXTURE_TGTRP 0
 #endif
 
-enum {INIT = 90, START, STOP, UNINIT, ENABLE};
+enum {INIT = 90, START, STOP, UNINIT, ENABLE, STACK};
 static struct {
     unsigned trace[32], count;
     unsigned fail_step;
     int fail_code, result, mode, log_level;
     int connection_limit, cache, network, poll;
-    uint32_t buffer, key_size, client_size, endpoint_size;
+    uint32_t buffer, key_size, client_size, endpoint_size, thread_stack;
     char endpoint[128];
     bool initialized, started, stopping;
     bool close_pending, close_inline;
@@ -93,6 +93,15 @@ int TiRtcInit(void)
     f.initialized = rc == 0;
     return rc;
 }
+
+#if TIRTC_SDK_THREAD_STACK_SETTER
+void tgtrp_set_thread_stack_size(uint32_t stack_size)
+{
+    assert(!f.initialized);
+    (void)call(STACK);
+    f.thread_stack = stack_size;
+}
+#endif
 
 int TiRtcStart(const char *id, const TIRTCCALLBACKS *callbacks)
 {
@@ -377,11 +386,19 @@ static void options(void)
         config.media_transport_before_init = combo;
         config.media_transport = cap->media_transport ? XIAOTAI_TRANSPORT_ON : XIAOTAI_TRANSPORT_OFF;
         config.network_kind = XIAOTAI_NETWORK_WIFI_COPROCESSOR;
+        config.stack_thread_bytes = combo ? 10240 : 0;
+        f.thread_stack = 1;
         int detail;
         assert(xiaotai_rtc_start(&config, &detail) == XIAOTAI_OK && !detail);
         const unsigned head[] = {TIRTC_OPT_MAX_SEND_BUFFER, TIRTC_OPT_MAX_CONNECTIONS, TIRTC_OPT_CONNECT_CACHE};
         assert(!memcmp(head, f.trace, sizeof(head)));
         unsigned at = 3;
+        /* The size is stated on every start (0: the package's own), before init. */
+#if TIRTC_SDK_THREAD_STACK_SETTER
+        assert(f.trace[at++] == STACK && f.thread_stack == config.stack_thread_bytes);
+#else
+        assert(f.thread_stack == 1);
+#endif
         if (cap->media_transport && combo) assert(f.trace[at++] == ENABLE);
         assert(f.trace[at++] == INIT);
         if (cap->media_transport && !combo) assert(f.trace[at++] == ENABLE);
@@ -461,7 +478,11 @@ static void options(void)
     int detail;
     assert(xiaotai_rtc_start(&legacy_failure, &detail) != XIAOTAI_OK && detail == -9);
     const unsigned expected_failure[] = {TIRTC_OPT_MAX_SEND_BUFFER, TIRTC_OPT_MAX_CONNECTIONS,
-        TIRTC_OPT_CONNECT_CACHE, INIT, TIRTC_OPT_SERVICE_ENDPOINT, UNINIT};
+        TIRTC_OPT_CONNECT_CACHE,
+#if TIRTC_SDK_THREAD_STACK_SETTER
+        STACK,
+#endif
+        INIT, TIRTC_OPT_SERVICE_ENDPOINT, UNINIT};
     assert(f.count == sizeof(expected_failure) / sizeof(expected_failure[0]) &&
            !memcmp(f.trace, expected_failure, sizeof(expected_failure)));
     assert(!f.initialized && !f.started && !f.system);

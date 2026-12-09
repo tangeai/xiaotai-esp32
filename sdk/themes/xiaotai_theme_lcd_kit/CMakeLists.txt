@@ -21,10 +21,12 @@ set(sources src/lcd_kit_unit.c src/lcd_actor.c)
 set(views src/lcd_kit.c src/lcd_layout.c src/lcd_widgets.c src/lcd_motion.c src/lcd_home.c
     src/lcd_clock.c src/lcd_almanac.c
     src/lcd_face.c src/lcd_face_ink.c src/lcd_face_look.c src/lcd_face_data.c src/lcd_face_life.c
-    src/lcd_face_live.c src/lcd_pages.c src/lcd_form.c
+    src/lcd_face_live.c src/lcd_face_simple.c src/lcd_pages.c src/lcd_form.c
     assets/lcd_icons.c assets/lcd_font_num.c assets/lcd_phone_key.c)
 set(assets "${CMAKE_CURRENT_SOURCE_DIR}/../../../components/xiaotai_lvgl/fonts")
 list(APPEND views "${assets}/ui_font_cn_18.c" "${assets}/ui_font_cn_18_supplement.c")
+# A caption longer than its box, a page at a time (xiaotai/theme_lcd_caption.h).
+list(APPEND views src/lcd_caption.c)
 set(requires xiaotai_port xiaotai_framework xiaotai_hal xiaotai_ui)
 # The mouth follows the sound where the product has the media engine.
 if(ESP_PLATFORM)
@@ -40,7 +42,7 @@ if(xiaotai_media IN_LIST selected)
 endif()
 if(ESP_PLATFORM)
     if(CONFIG_XIAOTAI_THEME_LCD_LARGE_TEXT)
-        list(APPEND views assets/lcd_font_cn_26.c)
+        list(APPEND views assets/lcd_font_cn_26.c src/lcd_font_scaled.c)
     endif()
     idf_component_register(SRCS ${sources} ${views} INCLUDE_DIRS "include"
                            REQUIRES ${requires} PRIV_REQUIRES lvgl)
@@ -66,7 +68,7 @@ if(with_media)
     target_compile_definitions(xiaotai_theme_lcd_kit PRIVATE XIAOTAI_THEME_LCD_WITH_MEDIA=1)
 endif()
 if(TARGET lvgl::lvgl)
-    target_sources(xiaotai_theme_lcd_kit PRIVATE ${views} assets/lcd_font_cn_26.c)
+    target_sources(xiaotai_theme_lcd_kit PRIVATE ${views} assets/lcd_font_cn_26.c src/lcd_font_scaled.c)
     target_link_libraries(xiaotai_theme_lcd_kit PRIVATE lvgl::lvgl m)
 endif()
 if(XIAOTAI_HOST_TESTS)

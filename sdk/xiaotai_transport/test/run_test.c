@@ -15,6 +15,8 @@
 static uint32_t g_inject_generation;
 static xiaotai_rtc_conn_t g_inject_conn;
 static uint8_t g_inject_state;
+static bool g_link_optional;   /* signaling_optional of the links the tests open */
+static uint32_t g_inject_listener; /* the listener of the links the tests open; 0 outbound */
 static uint32_t g_closed_generation;
 static xiaotai_link_end_t g_closed_reason;
 
@@ -34,7 +36,9 @@ static void inject_slot(void)
     atomic_store(&slot->state, g_inject_state);
     atomic_store(&slot->flags, XT_SLOT_REPORTED);
     slot->handlers = (xiaotai_link_handlers_t){.closed = link_closed};
+    slot->profile = (xiaotai_link_profile_t){.signaling_optional = g_link_optional};
     slot->conn = g_inject_conn;
+    slot->listener_id = g_inject_listener;
     slot->kind = XIAOTAI_LINK_WHIP;
     slot->request = 0;
     xiaotai_critical_exit(&xt.lock);
@@ -93,6 +97,21 @@ static void test_configure(void)
     REJECT(c.vendor_idle_stack_bytes = 4095);
     REJECT(c.vendor_idle_stack_bytes = 4097);
     REJECT(c.vendor_idle_stack_bytes = 8208);
+    REJECT(c.stack_thread_bytes = 8176);
+    REJECT(c.stack_thread_bytes = 10248);
+    REJECT(c.stack_thread_bytes = 32784);
+    REJECT(c.stack_signal_thread_bytes = 4080);
+    REJECT(c.stack_signal_thread_bytes = 6152);
+    REJECT(c.stack_signal_thread_bytes = 32784);
+    REJECT(c.stack_inbound_thread_bytes = 8176);
+    REJECT(c.stack_inbound_thread_bytes = 10248);
+    REJECT(c.stack_inbound_thread_bytes = 32784);
+    REJECT(c.stack_outbound_thread_bytes = 4096);
+    REJECT(c.stack_outbound_thread_bytes = 10248);
+    REJECT(c.stack_outbound_thread_bytes = 32784);
+    REJECT(c.stack_queue_thread_bytes = 2032);
+    REJECT(c.stack_queue_thread_bytes = 4104);
+    REJECT(c.stack_queue_thread_bytes = 8208);
     REJECT(c.worker_priority = 25);
     REJECT(c.yield_connect_free_bytes = 65536);
     REJECT(c.yield_connect_block_bytes = 32768);
@@ -109,6 +128,16 @@ static void test_configure(void)
     ACCEPT(c.vendor_idle_stack_bytes = 4096);
     ACCEPT(c.vendor_idle_stack_bytes = 6144);
     ACCEPT(c.vendor_idle_stack_bytes = 8192);
+    ACCEPT(c.stack_thread_bytes = 8192);
+    ACCEPT(c.stack_thread_bytes = 32768);
+    ACCEPT(c.stack_signal_thread_bytes = 4096);
+    ACCEPT(c.stack_signal_thread_bytes = 32768);
+    ACCEPT(c.stack_inbound_thread_bytes = 8192);
+    ACCEPT(c.stack_inbound_thread_bytes = 32768);
+    ACCEPT(c.stack_outbound_thread_bytes = 8192);
+    ACCEPT(c.stack_outbound_thread_bytes = 32768);
+    ACCEPT(c.stack_queue_thread_bytes = 2048);
+    ACCEPT(c.stack_queue_thread_bytes = 8192);
     ACCEPT(c.media_transport = XIAOTAI_TRANSPORT_ON; c.media_transport_before_init = true);
     ACCEPT(c.links = 4; c.poll_timeout_ms = 50; c.stack_log_level = 5; c.worker_stack_bytes = 4096;
            c.worker_priority = 24; c.release_timeout_ms = 1000);
@@ -175,18 +204,29 @@ static void test_sizing(void)
     give_account();
     xiaotai_transport_host_start_t start;
     xiaotai_transport_host_last_start(&start);
-    CHECK(start.links == 2U && start.send_buffer_bytes == 8192U);
+    CHECK(start.links == 2U && start.send_buffer_bytes == 8192U && start.stack_thread_bytes == 0U &&
+          start.stack_signal_thread_bytes == 0U && start.stack_inbound_thread_bytes == 0U &&
+          start.stack_outbound_thread_bytes == 0U && start.stack_queue_thread_bytes == 0U);
     shutdown_all();
 
     /* Product values win; without a declared share each link gets 2 x 4096. */
     const xiaotai_transport_config_t product = {.command_pool_bytes = 16384, .worker_priority = 4,
-                                                .worker_stack_bytes = 8192, .event_slots = 4};
+                                                .worker_stack_bytes = 8192, .event_slots = 4,
+                                                .stack_thread_bytes = 10240, .stack_signal_thread_bytes = 6144,
+                                                .stack_inbound_thread_bytes = 12288,
+                                                .stack_outbound_thread_bytes = 10240,
+                                                .stack_queue_thread_bytes = 4096};
     boot(&product);
     s = status_now();
     CHECK(s.links_max == 1U && s.command_pool_bytes == 16384U);
     CHECK(s.send_buffer_bytes == XT_SEND_BUFFER_DEFAULT_INTERNAL);
     CHECK(xt.worker_config.priority == 4U && xt.worker_config.stack_bytes == 8192U);
     CHECK(s.engine_bytes == compact_engine_bytes(1, 4, 8192));
+    give_account();
+    xiaotai_transport_host_last_start(&start);
+    CHECK(start.stack_thread_bytes == 10240U && start.stack_signal_thread_bytes == 6144U &&
+          start.stack_inbound_thread_bytes == 12288U && start.stack_outbound_thread_bytes == 10240U &&
+          start.stack_queue_thread_bytes == 4096U);
     shutdown_all();
     boot(NULL);
     CHECK(status_now().command_pool_bytes == 2U * XIAOTAI_LINK_COMMAND_DEFAULT_BYTES);
@@ -1024,6 +1064,27 @@ static void test_start_hold_limit(void)
     shutdown_all();
 }
 
+/* No free block that large: the heap is not asked, each miss is counted and
+ * only the first logged; the reserve is taken once the block is there. */
+static void test_reserve_waits_for_a_block(void)
+{
+    const xiaotai_transport_config_t config = {.connect_reserve_bytes = CONNECT_RESERVE};
+    boot(&config);
+    give_account();
+    xiaotai_mem_host_set_free(400000U, CONNECT_RESERVE - 1U);
+    xiaotai_transport_host_started();
+    settle();
+    CHECK(xiaotai_transport_state() == XIAOTAI_TRANSPORT_ONLINE && !status_now().connect_reserve_held);
+    advance(XT_RESERVE_RETRY_MS);
+    CHECK(!status_now().connect_reserve_held && xt.counters.reserve_misses == 2U);
+    CHECK(log_count("reserve_miss") == 1U);
+    xiaotai_mem_host_set_free(400000U, 100000U);
+    advance(XT_RESERVE_RETRY_MS);
+    CHECK(status_now().connect_reserve_held && xt.counters.reserve_misses == 2U);
+    xiaotai_mem_host_set_free(0U, 0U);
+    shutdown_all();
+}
+
 static void test_connect_reserve_retry_while_stopping(void)
 {
     const xiaotai_transport_config_t config = {.connect_reserve_bytes = CONNECT_RESERVE};
@@ -1135,7 +1196,7 @@ static void owner_memory_connect(void *ctx)
     const xiaotai_link_request_t request = {
         .kind = XIAOTAI_LINK_WHIP, .peer = "http://peer.test", .token = "copied-token", .timeout_ms = o->timeout_ms,
         .profile = {.audio = {.send = true, .send_stream = 1, .send_format = {XIAOTAI_LINK_CODEC_G711A, 8000, 1}},
-                    .command_max_bytes = 24, .command_pool_bytes = 48},
+                    .command_max_bytes = 24, .command_pool_bytes = 48, .signaling_optional = g_link_optional},
     };
     const xiaotai_link_handlers_t handlers = {.closed = memory_closed, .ctx = o};
     CHECK(xiaotai_link_connect(&request, &handlers, &o->generation) == XIAOTAI_OK && o->generation);
@@ -1419,6 +1480,7 @@ static void end_links(void) { xt_links_end_all(XIAOTAI_LINK_END_PEER, 0); }
 
 static void test_yield_while_open(void)
 {
+    g_link_optional = true;
     const xiaotai_transport_config_t config = {.yield_while_open = true};
     boot_online(&config);
     CHECK(fake_platform_holds_active() == 0U);
@@ -1438,6 +1500,171 @@ static void test_yield_while_open(void)
     open_link(13, 0x78);
     CHECK(fake_platform_holds_active() == 0U);
     shutdown_all();
+
+    /* With a connect reserve: taken back XT_RESTORE_OPEN_MS after the link
+     * opened, not while its start-up is under way. */
+    const xiaotai_transport_config_t reserve = {.yield_while_open = true, .connect_reserve_bytes = CONNECT_RESERVE};
+    boot_online(&reserve);
+    CHECK(status_now().connect_reserve_held);
+    memory_request_t call = {0};
+    memory_connect(&call);
+    CHECK(calls(XIAOTAI_TRANSPORT_HOST_CONNECT) == 1U && !status_now().connect_reserve_held);
+    xiaotai_transport_host_connected(call.generation, 0x79, XIAOTAI_LINK_END_PEER, 0);
+    settle();
+    CHECK(status_now().links_open == 1U && !status_now().connect_reserve_held && fake_platform_holds_active() == 1U);
+    advance(XT_RESTORE_OPEN_MS - 1U);
+    CHECK(!status_now().connect_reserve_held);
+    advance(1);
+    CHECK(status_now().connect_reserve_held && fake_platform_holds_active() == 1U);
+    on_worker(end_links);
+    xiaotai_transport_host_closed(0x79);
+    settle();
+    CHECK(status_now().connect_reserve_held && fake_platform_holds_active() == 0U);
+
+    /* Not while the link leaves less than the headroom beside it; at once
+     * when the link goes. */
+    call = (memory_request_t){0};
+    memory_connect(&call);
+    xiaotai_transport_host_connected(call.generation, 0x7B, XIAOTAI_LINK_END_PEER, 0);
+    settle();
+    xiaotai_mem_host_set_free(400000U, CONNECT_RESERVE + XT_RESTORE_HEADROOM - 1U);
+    advance(XT_RESTORE_OPEN_MS + 3U * XT_RESTORE_RETRY_MS);
+    CHECK(status_now().links_open == 1U && !status_now().connect_reserve_held);
+    xiaotai_mem_host_set_free(400000U, CONNECT_RESERVE + XT_RESTORE_HEADROOM);
+    advance(XT_RESTORE_RETRY_MS);
+    CHECK(status_now().connect_reserve_held && fake_platform_holds_active() == 1U);
+    on_worker(end_links);
+    xiaotai_transport_host_closed(0x7B);
+    settle();
+    CHECK(status_now().connect_reserve_held && fake_platform_holds_active() == 0U);
+    call = (memory_request_t){0};
+    memory_connect(&call);
+    xiaotai_transport_host_connected(call.generation, 0x7C, XIAOTAI_LINK_END_PEER, 0);
+    settle();
+    xiaotai_mem_host_set_free(400000U, CONNECT_RESERVE + XT_RESTORE_HEADROOM - 1U);
+    advance(XT_RESTORE_OPEN_MS + XT_RESTORE_RETRY_MS);
+    CHECK(!status_now().connect_reserve_held);
+    on_worker(end_links);
+    xiaotai_transport_host_closed(0x7C);
+    settle();
+    advance(1);
+    CHECK(status_now().connect_reserve_held && fake_platform_holds_active() == 0U);
+    xiaotai_mem_host_set_free(0U, 0U);
+
+    /* A link that goes before then has the reserve back at once. */
+    call = (memory_request_t){0};
+    memory_connect(&call);
+    xiaotai_transport_host_connected(call.generation, 0x7A, XIAOTAI_LINK_END_PEER, 0);
+    settle();
+    CHECK(status_now().links_open == 1U && !status_now().connect_reserve_held);
+    advance(1000);
+    on_worker(end_links);
+    xiaotai_transport_host_closed(0x7A);
+    settle();
+    advance(1);
+    CHECK(status_now().connect_reserve_held && fake_platform_holds_active() == 0U);
+    shutdown_all();
+    g_link_optional = false;
+}
+
+/* A link whose session needs signaling (no signaling_optional) has it back
+ * once open: at once, or, after a connect that yielded it, once the connect
+ * reserve is back. */
+static void test_yield_needed_signaling(void)
+{
+    const xiaotai_transport_config_t config = {.yield_while_open = true};
+    boot_online(&config);
+    open_link(14, 0x7D);
+    CHECK(status_now().links_open == 1U && fake_platform_holds_active() == 0U);
+    on_worker(end_links);
+    xiaotai_transport_host_closed(0x7D);
+    settle();
+    CHECK(fake_platform_holds_active() == 0U);
+    shutdown_all();
+
+    xiaotai_transport_config_t yielding = s_s3_connect_memory;
+    yielding.yield_while_open = true;
+    boot_online(&yielding);
+    atomic_store(&g_free_bytes, yielding.yield_connect_free_bytes - 1U);
+    atomic_store(&g_largest_block, yielding.yield_connect_block_bytes);
+    atomic_store(&g_use_heap_sample, true);
+    memory_request_t call = {0};
+    memory_connect(&call);
+    CHECK(calls(XIAOTAI_TRANSPORT_HOST_CONNECT) == 1U && fake_platform_holds_active() == 1U);
+    xiaotai_transport_host_connected(call.generation, 0x7E, XIAOTAI_LINK_END_PEER, 0);
+    settle();
+    CHECK(status_now().links_open == 1U && fake_platform_holds_active() == 1U);
+    advance(XT_RESTORE_OPEN_MS);
+    CHECK(status_now().connect_reserve_held && fake_platform_holds_active() == 0U);
+    on_worker(end_links);
+    xiaotai_transport_host_closed(0x7E);
+    settle();
+    CHECK(fake_platform_holds_active() == 0U);
+    atomic_store(&g_use_heap_sample, false);
+    shutdown_all();
+    puts("yield-needed-signaling: back once open; after the reserve when the connect yielded");
+}
+
+static void open_inbound(uint32_t generation, xiaotai_rtc_conn_t conn)
+{
+    g_inject_listener = 1;
+    open_link(generation, conn);
+    g_inject_listener = 0;
+}
+
+/* An inbound link has the connect reserve from its opening until no link is
+ * open or held by the stack; a request meanwhile is admitted and waits for
+ * it. Signaling is not involved unless the link does without it, and then
+ * comes back after the reserve. */
+static void test_inbound_loan(void)
+{
+    const xiaotai_transport_config_t config = {
+        .links = 2, .yield_while_open = true, .connect_reserve_bytes = CONNECT_RESERVE};
+    boot_online(&config);
+    CHECK(status_now().connect_reserve_held);
+    open_inbound(16, 0x81);
+    CHECK(status_now().links_open == 1U && !status_now().connect_reserve_held && fake_platform_holds_active() == 0U);
+    advance(XT_RESTORE_OPEN_MS + 3U * XT_RESTORE_RETRY_MS);
+    CHECK(!status_now().connect_reserve_held && status_now().connect_ready);
+    memory_request_t call = {0};
+    memory_connect(&call);
+    CHECK(calls(XIAOTAI_TRANSPORT_HOST_CONNECT) == 0U && status_now().connect_memory_misses == 0U);
+    xiaotai_transport_host_error(0x81, XIAOTAI_LINK_END_PEER, 0);
+    settle();
+    CHECK(status_now().links_open == 0U && status_now().links_releasing == 1U);
+    advance(XT_RESTORE_RETRY_MS);
+    CHECK(!status_now().connect_reserve_held && calls(XIAOTAI_TRANSPORT_HOST_CONNECT) == 0U);
+    /* Released: the reserve is back and goes to the waiting request. */
+    xiaotai_transport_host_closed(0x81);
+    settle();
+    CHECK(calls(XIAOTAI_TRANSPORT_HOST_CONNECT) == 1U && !status_now().connect_reserve_held);
+    memory_answer(&call);
+    CHECK(call.closed == 1U && status_now().connect_reserve_held);
+
+    /* A link without signaling keeps it suspended until the reserve is back. */
+    g_link_optional = true;
+    open_inbound(17, 0x82);
+    CHECK(!status_now().connect_reserve_held && fake_platform_holds_active() == 1U);
+    xiaotai_mem_host_set_free(400000U, CONNECT_RESERVE - 1U);
+    on_worker(end_links);
+    xiaotai_transport_host_closed(0x82);
+    settle();
+    advance(3U * XT_RESTORE_RETRY_MS);
+    CHECK(status_now().links_open + status_now().links_releasing == 0U && !status_now().connect_reserve_held &&
+          fake_platform_holds_active() == 1U);
+    xiaotai_mem_host_set_free(0U, 0U);
+    advance(XT_RESTORE_RETRY_MS);
+    CHECK(status_now().connect_reserve_held && fake_platform_holds_active() == 0U);
+    g_link_optional = false;
+
+    /* Without yield_while_open the reserve stays. */
+    shutdown_all();
+    const xiaotai_transport_config_t plain = {.links = 2, .connect_reserve_bytes = CONNECT_RESERVE};
+    boot_online(&plain);
+    open_inbound(18, 0x83);
+    CHECK(status_now().links_open == 1U && status_now().connect_reserve_held);
+    shutdown_all();
+    puts("inbound-loan: the reserve goes to an inbound link until no link is held; requests wait");
 }
 
 /* ------------------------------------------------------------ statistics */
@@ -1540,10 +1767,13 @@ int main(int argc, char **argv)
     test_reserve_before_net_up();
     test_start_hold_and_connect_reserve();
     test_start_hold_limit();
+    test_reserve_waits_for_a_block();
     test_connect_reserve_retry_while_stopping();
     test_hold_abandons_early_signaling_yield();
     test_connect_yield();
     test_yield_while_open();
+    test_yield_needed_signaling();
+    test_inbound_loan();
     test_statistics();
     test_alert();
     printf("transport_run: all checks passed\n");

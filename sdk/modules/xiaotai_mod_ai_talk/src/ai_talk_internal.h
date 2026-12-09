@@ -133,7 +133,7 @@ void ai_talk_diag(ai_talk_diag_t *out);
 
 /* ------------------------------------------------------------------ caption */
 
-/* Module start(): allocate the caption and its ordering table (BULK). */
+/* Module start(): allocate the caption, its ordering table and the answer's sentences (BULK). */
 void ai_talk_caption_start(size_t caption_bytes);
 /* A new conversation begins: empty caption, revision 0. */
 void ai_talk_caption_begin(uint32_t session);
@@ -143,6 +143,9 @@ void ai_talk_caption_begin(uint32_t session);
 bool ai_talk_caption_apply(const xiaotai_json_view_t *params, xiaotai_ai_talk_speaker_t *speaker,
                            bool *final);
 uint32_t ai_talk_caption_revision(void);
+/* The answer was cut short: its words go at once, and what is left of it to come is not shown. True
+ * when the caption changed (its revision advanced). */
+bool ai_talk_caption_hush(void);
 /* The last emotion word, as it came ("" before the first), and how many captions brought one, since boot. */
 const char *ai_talk_caption_word(uint32_t *count);
 void ai_talk_caption_reset(void);

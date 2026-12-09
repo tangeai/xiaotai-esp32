@@ -22,9 +22,15 @@ struct xiaotai_host_task {
     pthread_mutex_t mutex;
     pthread_cond_t changed;
     bool notified;
+    struct xiaotai_host_task *next;
 };
 
 static __thread struct xiaotai_host_task *s_current;
+/* Every record created, never freed (see xiaotai_task_exit). Kept reachable
+ * here, so a handle in memory its owner frees after the task stopped is no
+ * leak to LeakSanitizer. */
+static pthread_mutex_t s_records_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct xiaotai_host_task *s_records;
 static atomic_int_fast64_t s_time_offset;
 
 void xiaotai_os_host_advance_us(int64_t delta)
@@ -123,13 +129,18 @@ xiaotai_err_t xiaotai_task_create(const xiaotai_task_config_t *config, xiaotai_t
         return XIAOTAI_ERR_NO_MEM;
     }
     pthread_detach(thread);
+    pthread_mutex_lock(&s_records_lock);
+    created->next = s_records;
+    s_records = created;
+    pthread_mutex_unlock(&s_records_lock);
     return XIAOTAI_OK;
 }
 
 void xiaotai_task_exit(void)
 {
-    /* The task record stays allocated: handles held by other tasks may still
-     * notify it, which the ESP-IDF port also tolerates until reuse. */
+    /* The task record stays allocated, listed in s_records: handles held by
+     * other tasks may still notify it, which the ESP-IDF port also tolerates
+     * until reuse. */
     xiaotai_mem_host_task_close(s_current);
     pthread_exit(NULL);
 }

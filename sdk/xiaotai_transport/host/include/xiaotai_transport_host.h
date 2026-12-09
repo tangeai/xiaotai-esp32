@@ -56,6 +56,11 @@ typedef struct {
     char client_id[72];
     char endpoint[260];
     uint32_t send_buffer_bytes;
+    uint32_t stack_thread_bytes;
+    uint32_t stack_signal_thread_bytes;
+    uint32_t stack_inbound_thread_bytes;
+    uint32_t stack_outbound_thread_bytes;
+    uint32_t stack_queue_thread_bytes;
     uint8_t links;
     uint8_t network_kind;
     uint8_t poll_timeout_ms;

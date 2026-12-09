@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 /* On the queue task with room to spare, the token refresh runs in a helper
  * task with its own stack and the queue waits for it; elsewhere it runs in
- * place; short of RAM it is deferred with a negative code. */
+ * place; short of RAM it is deferred with a negative code. Built with the
+ * thread roles (XIAOTAI_TIRTC_THREAD_ROLES), only a compact queue hands it
+ * over. */
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -26,6 +28,10 @@ UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t task) { assert(!task); retu
 void vTaskDelete(TaskHandle_t task) { assert(!task); ++deleted; }
 bool xiaotai_log_enabled(uint8_t level, const char *tag) { (void)level; (void)tag; return false; }
 bool refresh_on_borrowed_now(void) { return !strcmp(task_name, "tg_refresh"); }
+#if XIAOTAI_TIRTC_THREAD_ROLES
+static bool queue_compact = true;
+bool xt_tirtc_queue_compact(void) { return queue_compact; }
+#endif
 
 void xiaotai_mem_stats(xiaotai_mem_kind_t kind, xiaotai_mem_stats_t *stats)
 {
@@ -121,5 +127,12 @@ int main(void)
     refresh_seen.result = 0;
     assert(call() == 0);
     assert(refresh_seen.calls == 4 && refresh_seen.on_borrowed && created == 3 && deleted == 3 && takes == 3);
+#if XIAOTAI_TIRTC_THREAD_ROLES
+    /* A queue with the package's own size runs it in place. */
+    queue_compact = false;
+    refresh_seen.result = 0;
+    assert(call() == 0);
+    assert(refresh_seen.calls == 5 && !refresh_seen.on_borrowed && created == 3 && takes == 3);
+#endif
     return 0;
 }

@@ -9,6 +9,8 @@ function(ai_talk_test name)
 endfunction()
 
 ai_talk_test(mod_ai_talk_start)
+# As a product whose theme shows the answer as it is heard.
+target_compile_definitions(mod_ai_talk_start PRIVATE CONFIG_XIAOTAI_AI_TALK_SENTENCES=1)
 
 xiaotai_host_test(mod_ai_talk_tool_args SOURCES tool_args_test.c ../src/ai_talk_args.c
     INCLUDE_ONLY xiaotai_mod_ai_talk LINK xiaotai_json)
@@ -26,6 +28,13 @@ foreach(scenario signaling_hold_off signaling_hold_on signaling_hold_record sign
                  start_context handshake_deadline ending_deadline ending_intents)
     add_test(NAME mod_ai_talk_${scenario} COMMAND mod_ai_talk_start ${scenario})
     set_tests_properties(mod_ai_talk_${scenario} PROPERTIES LABELS xiaotai_mod_ai_talk TIMEOUT 20)
+endforeach()
+
+# As a product whose theme does not (Xmini's 128 x 64): the same captions, no sentence timed.
+ai_talk_test(mod_ai_talk_plain)
+foreach(scenario caption caption_plain)
+    add_test(NAME mod_ai_talk_plain_${scenario} COMMAND mod_ai_talk_plain ${scenario})
+    set_tests_properties(mod_ai_talk_plain_${scenario} PROPERTIES LABELS xiaotai_mod_ai_talk TIMEOUT 120)
 endforeach()
 
 ai_talk_test(mod_ai_talk_policy)

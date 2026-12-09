@@ -17,5 +17,17 @@ int main(void)
     desc.width = 480;
     desc.height = 320;
     CHECK(xiaotai_theme_lcd320.match(&desc) == 0);
+    /* Between the two layouts it scales, either way up; smaller is not its. */
+    desc.width = 448;
+    desc.height = 368;
+    CHECK(xiaotai_theme_lcd320.match(&desc) == 60);
+    desc.width = 368;
+    desc.height = 448;
+    CHECK(xiaotai_theme_lcd320.match(&desc) == 60);
+    desc.height = 480;
+    CHECK(xiaotai_theme_lcd320.match(&desc) == 0);
+    desc.width = 300;
+    desc.height = 240;
+    CHECK(xiaotai_theme_lcd320.match(&desc) == 0);
     return 0;
 }

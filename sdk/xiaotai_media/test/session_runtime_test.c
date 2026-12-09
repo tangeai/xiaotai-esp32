@@ -29,11 +29,11 @@ static atomic_bool s_opened, s_powered, s_hold_enable;
 static atomic_uint s_opens, s_closes, s_disables, s_input_opens, s_input_closes, s_input_reads;
 static atomic_uint s_flush_frames;
 static atomic_uint s_hw_volume, s_disable_attempts;
-static atomic_bool s_hold_disable, s_reject_disable;
+static atomic_bool s_hold_disable, s_reject_disable, s_reject_close;
 static _Atomic(xiaotai_err_t) s_enable_result;
 static xiaotai_signal_t s_owner_done, s_event_seen, s_enable_entered, s_enable_release;
 static xiaotai_signal_t s_disabled, s_closed, s_output_free;
-static xiaotai_signal_t s_disable_entered, s_disable_release;
+static xiaotai_signal_t s_disable_entered, s_disable_release, s_close_refused;
 static bool s_test_codec_mute, s_mute_after_accept;
 static bool s_output_paced, s_fixed_pacer;
 static uint16_t s_output_latency_ms;
@@ -203,6 +203,11 @@ static size_t output_flush_frames(void *self)
 static xiaotai_err_t output_close(void *self)
 {
     (void)self;
+    assert(atomic_load(&s_opened));
+    if (atomic_exchange(&s_reject_close, false)) {
+        xiaotai_signal_give(&s_close_refused);
+        return XIAOTAI_FAIL; /* Still open, as a part whose gate write was lost. */
+    }
     assert(atomic_exchange(&s_opened, false));
     atomic_store(&s_powered, false);
     atomic_fetch_add(&s_closes, 1);
@@ -574,6 +579,34 @@ static void check_idle_reopen(void)
     assert(atomic_load(&s_opened)); /* The failed driver operation is not retried. */
     atomic_store(&s_reject_disable, false);
     reset();
+    s_idle_policy = false;
+}
+
+/* A part that refuses its first idle close stays open and in use: the engine
+ * does not end, the next session plays on it, and that session's idle closes it. */
+static void check_refused_idle_close(void)
+{
+    s_idle_policy = true;
+    const unsigned closes = atomic_load(&s_closes);
+    const unsigned opens = atomic_load(&s_opens);
+    atomic_store(&s_reject_close, true);
+    boot_framework(false);
+    assert(xiaotai_signal_take(&s_close_refused, WAIT_MS));
+    xiaotai_delay_ms(30); /* many idle periods */
+    assert(status().ready && status().output_error == XIAOTAI_OK && atomic_load(&s_opened));
+    assert(atomic_load(&s_closes) == closes && atomic_load(&s_opens) == opens + 1);
+    const xiaotai_media_session_t session = {.generation = 21, .downlink = s_need.downlink,
+        .event = session_event, .ctx = s_events};
+    const unsigned event = atomic_load(&s_event_count);
+    assert(invoke((call_t){.op = OWNER_OPEN, .session = &session}) == XIAOTAI_OK);
+    expect_event(event, 21, XIAOTAI_MEDIA_EVENT_STARTED, XIAOTAI_OK);
+    assert(atomic_load(&s_opens) == opens + 1 && receive_packet(21, 160, 10));
+    assert(perform(OWNER_CLOSE, 21) == XIAOTAI_OK);
+    while (atomic_load(&s_closes) == closes) assert(xiaotai_signal_take(&s_closed, WAIT_MS));
+    assert(!atomic_load(&s_opened) && status().ready);
+    xiaotai_media_reset();
+    xiaotai_framework_reset();
+    assert(atomic_load(&s_closes) == closes + 1 && !status().ready);
     s_idle_policy = false;
 }
 
@@ -1005,6 +1038,7 @@ int main(int argc, char **argv)
         &s_output_free, &s_burst_consumed, &s_copy_entered, &s_copy_release,
         &s_writer_count_entered, &s_writer_count_release, &s_disable_entered, &s_disable_release,
         &s_mute_entered, &s_mute_release, &s_codec_refused, &s_write_entered, &s_write_release,
+        &s_close_refused,
     };
     for (size_t i = 0; i < sizeof(barriers) / sizeof(*barriers); ++i)
         assert(xiaotai_signal_init(barriers[i]) == XIAOTAI_OK);
@@ -1140,6 +1174,7 @@ int main(int argc, char **argv)
     assert(atomic_load(&s_event_count) == 5);
     check_failed_start(6);
     check_idle_reopen();
+    check_refused_idle_close();
     check_ai_burst_order();
     check_armed_close_and_capacity();
     check_revoke_during_copy();

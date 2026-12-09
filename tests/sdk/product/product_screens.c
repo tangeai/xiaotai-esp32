@@ -518,9 +518,13 @@ static void scene_ai(const char *home)
         "明天早上 7:30 的闹钟还开着，需要我顺便把 XiaoTai 的勿扰模式也打开吗？\",\"is_final\":false}}");
     shoot("ai-speaking-long");
     product_ai_stop(session);
+    product_ai_closed();
     shoot("ai-ended");
     xiaotai_delay_ms(3000);
     back_to(home);
+    /* A product that gives up signaling while a link is open has it back once
+     * the AI link has closed; the next scene's message needs it. */
+    product_platform_online();
 }
 
 /* Applications are reached by intent name, so this file names no product and

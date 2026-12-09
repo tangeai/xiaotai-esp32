@@ -114,7 +114,15 @@ class Profiles(unittest.TestCase):
                                  (spec["origin"], entry["version"], entry["sha256"]))
                 self.assertEqual(contract["target"], name.removeprefix("generic-"))
                 self.assertIn(contract["idf_version"], spec["idf_versions"])
-                self.assertEqual(contract["headers"], headers)
+                # A package may extend a header (named with the reason); the others are the tree's.
+                differ = entry.get("headers_differ", {})
+                self.assertTrue(all(name in headers and reason for name, reason in differ.items()))
+                self.assertEqual(contract["headers"].keys(), headers.keys())
+                for header, digest in headers.items():
+                    if header in differ:
+                        self.assertNotEqual(contract["headers"][header], digest, header)
+                    else:
+                        self.assertEqual(contract["headers"][header], digest, header)
 
 
 if __name__ == "__main__":

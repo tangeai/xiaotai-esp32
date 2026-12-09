@@ -20,6 +20,10 @@ enum {
     /* The cells' 16-bit times come round after 65 s, so old cells must not lie about: nothing is read
      * this long after the last block, and a block after a pause first clears the ring. */
     QUIET_MS = 8000, PAUSE_MS = 1000,
+    /* Voice begins (xiaotai_media_voice_began): a block this loud after this long without one. The level is the one a
+     * character's mouth opens at; the pause is shorter than any between two sentences of an answer, longer than
+     * any between two syllables. The last few are kept: more than come between two looks of a reader. */
+    ONSETS = 8, ONSET_LEVEL = 250, ONSET_GAP_MS = 300,
 };
 
 static atomic_uint capture_level, capture_at;
@@ -27,6 +31,11 @@ static atomic_uint capture_level, capture_at;
  * the two never come apart. */
 static atomic_uint cells[CELLS];
 static atomic_uint cell_count, cell_at, block_ms;
+/* The milliseconds voice began to be heard, the latest last; and how far the last voiced block is heard, which only the
+ * playout task keeps. */
+static atomic_uint onsets[ONSETS], onset_count;
+static unsigned voiced_until;
+static bool voiced;
 
 static unsigned now_ms(int64_t now_us) { return (unsigned)(now_us / 1000); }
 /* Not longer ago than that. A reader that was held up after it took the time may even be a moment early. */
@@ -65,6 +74,31 @@ void media_loudness_playout(uint32_t peak, int64_t heard_us, int64_t duration_us
     atomic_store_explicit(&block_ms, now_ms(duration_us), memory_order_relaxed);
     atomic_store_explicit(&cell_at, now, memory_order_relaxed);
     atomic_store_explicit(&cell_count, n + 1U, memory_order_release);
+    if (level < ONSET_LEVEL) return;
+    const unsigned at = now_ms(heard_us);
+    if (!voiced || (int)(at - voiced_until) >= ONSET_GAP_MS) {
+        const unsigned k = atomic_load_explicit(&onset_count, memory_order_relaxed);
+        atomic_store_explicit(&onsets[k % ONSETS], at, memory_order_relaxed);
+        atomic_store_explicit(&onset_count, k + 1U, memory_order_release);
+    }
+    voiced = true;
+    voiced_until = at + now_ms(duration_us);
+}
+
+bool xiaotai_media_voice_began(uint32_t since_ms, uint32_t *at_ms)
+{
+    const unsigned n = atomic_load_explicit(&onset_count, memory_order_acquire);
+    unsigned first = 0;
+    bool found = false;
+    for (unsigned i = 0; i < ONSETS && i < n; ++i) {
+        const unsigned at = atomic_load_explicit(&onsets[(n - 1U - i) % ONSETS], memory_order_relaxed);
+        if ((int)(at - since_ms) >= 0 && (!found || (int)(at - first) < 0)) {
+            first = at;
+            found = true;
+        }
+    }
+    if (found && at_ms) *at_ms = first;
+    return found;
 }
 
 /* The level of the latest block that has begun to be heard at `now`; false when no block is filed for it (nothing

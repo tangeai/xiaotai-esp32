@@ -76,10 +76,18 @@ static unsigned mouth(void)
     return n;
 }
 
+/* The first row of the mouth: blinks do not move it, the face does. */
+static int mouth_top(void)
+{
+    for (int y = 80; y < H; ++y) for (int x = 94; x < 146; ++x) if (canvas[y * W + x] != canvas[0]) return y;
+    return H;
+}
+
 static void alive(void)
 {
     lcd_face_t *face = create(1000);
     unsigned least = ~0U, most = 0, moved = 0, still = 0, stillest = 0;
+    int highest = H, lowest = 0;
     for (uint64_t t = 1000; t <= 61000; t += 40) {
         step(face, t);
         if (t < 2000) continue;
@@ -90,9 +98,14 @@ static void alive(void)
         moved += moves;
         still = moves ? 0 : still + 1;
         if (still > stillest) stillest = still;
+        const int top = mouth_top();
+        if (top < highest) highest = top;
+        if (top > lowest) lowest = top;
     }
     /* It blinks, and it is never still for long; but it is drawn only when there is something to see. */
     CHECK(least < most / 3 && moved > 400 && stillest < 25);
+    /* What it does of its own is small: the face stays where it is. */
+    CHECK(lowest - highest <= 10);
     /* Every expression, every phase, from any other: damage holds (checked in step). */
     for (size_t i = 0; i < XIAOTAI_THEME_LCD_EMOTION_COUNT; ++i) {
         lcd_face_set(face, xiaotai_theme_lcd_emotion_name(i), (uint8_t)(i % 4U), (uint8_t)(i % 4U), 61000 + i * 1200);
@@ -225,6 +238,104 @@ static void answers(void)
     lcd_face_destroy(face);
 }
 
+/* Tongue below the line of the lips. */
+static unsigned tongue(void)
+{
+    unsigned n = 0;
+    for (int y = 92; y < H; ++y) for (int x = 96; x < 144; ++x) {
+        const unsigned p = canvas[y * W + x];
+        n += (p >> 11) >= 24U && (p >> 5 & 63U) < 36U;
+    }
+    return n;
+}
+
+/* The lit, blue part of the left iris. */
+static unsigned blue(void)
+{
+    unsigned n = 0;
+    for (int y = 24; y < 90; ++y) for (int x = 20; x < 100; ++x) {
+        const unsigned p = canvas[y * W + x];
+        n += (p & 31U) > (p >> 11) + 8U;
+    }
+    return n;
+}
+
+/* A tap answers where it lands, and a hand that went away is asked back. */
+static void plays(void)
+{
+    lcd_face_t *face = create(1000);
+    uint64_t t = 1000;
+    release(face, &t, 12);
+    CHECK(tongue() == 0);
+    /* On the mouth: it licks at the finger. */
+    press(face, &t, 120, 100, 2);
+    unsigned licked = 0;
+    for (unsigned k = 0; k < 25; ++k) {
+        release(face, &t, 1);
+        if (tongue() > licked) licked = tongue();
+    }
+    CHECK(licked > 20);
+    /* Open eyes and irises: the most of a while, blinks aside. */
+    unsigned open = 0, irises = 0;
+    for (unsigned k = 0; k < 60; ++k) {
+        release(face, &t, 1);
+        if (eyes() > open) open = eyes();
+        if (blue() > irises) irises = blue();
+    }
+    CHECK(tongue() == 0 && irises > 40);
+    /* Between the eyes: they squeeze in a smile, and do not shut. */
+    press(face, &t, 120, 38, 2);
+    release(face, &t, 4);
+    CHECK(eyes() < open * 4 / 5 && eyes() > open / 5);
+    release(face, &t, 60);
+    /* A resting hand: the eyes shut glad; when it goes, they open again on you, wide. */
+    press(face, &t, 120, 68, 45);
+    CHECK(blue() < irises / 8);
+    unsigned after = 0;
+    for (unsigned k = 0; k < 30; ++k) {
+        release(face, &t, 1);
+        if (blue() > after) after = blue();
+    }
+    CHECK(after > irises);
+    lcd_face_destroy(face);
+}
+
+/* Left alone, the face stays where it is: what it does of its own accord moves it a
+ * little, and never off the screen. The home page asks for these as the quiet goes on. */
+static void stays(void)
+{
+    const lcd_face_senses_t none = {.x = -1000, .y = -1000};
+    for (int64_t start = 1000; start < 9000; start += 1000) {
+        lcd_face_life_t life;
+        lcd_face_frame_t out;
+        lcd_face_life_start(&life, start);
+        float most = 0;
+        for (int64_t t = start; t < start + 240000; t += 40) {
+            if (t - start == 45000) lcd_face_life_mood(&life, (int)lcd_face_manner("ambient"), 0, 0, t);
+            if (t - start == 180000) lcd_face_life_mood(&life, (int)lcd_face_manner("sleepy"), 0, 0, t);
+            lcd_face_life_step(&life, t, &none, &out);
+            most = fmaxf(most, fabsf(out.rise + out.slow.rise));
+        }
+        CHECK(most < 14.0f);
+    }
+}
+
+/* Frames that come late do not throw it about. */
+static void late(void)
+{
+    const lcd_face_senses_t none = {.x = -1000, .y = -1000};
+    lcd_face_life_t life;
+    lcd_face_frame_t out;
+    lcd_face_life_start(&life, 1000);
+    lcd_face_life_mood(&life, (int)lcd_face_manner("surprised"), 0, 0, 1000);
+    float most = 0;
+    for (int64_t t = 1000; t < 7000; t += 150) {
+        lcd_face_life_step(&life, t, &none, &out);
+        most = fmaxf(most, fabsf(life.squash));
+    }
+    CHECK(most < 1.0f);
+}
+
 /* ------------------------------------------------------------------- scenes */
 
 typedef struct {
@@ -235,7 +346,8 @@ typedef struct {
     float speech, hearing;
 } cue_t;
 
-static const cue_t idle_scene[] = {{0, "neutral", 0, -1, 0, 0, 0}, {30000, NULL, 0, -1, 0, 0, 0}};
+static const cue_t idle_scene[] = {{0, "neutral", 0, -1, 0, 0, 0}, {60000, NULL, 0, -1, 0, 0, 0}};
+static const cue_t daydream_scene[] = {{0, "ambient", 0, -1, 0, 0, 0}, {60000, NULL, 0, -1, 0, 0, 0}};
 static const cue_t talk_scene[] = {
     {0, "neutral", XIAOTAI_TALK_IDLE, -1, 0, 0, 0}, {1200, "neutral", XIAOTAI_TALK_LISTENING, -1, 0, 0, 0},
     {1600, NULL, XIAOTAI_TALK_LISTENING, -1, 0, 0, 1}, {4600, NULL, XIAOTAI_TALK_LISTENING, -1, 0, 0, 0},
@@ -244,19 +356,23 @@ static const cue_t talk_scene[] = {
     {13200, "surprised", XIAOTAI_TALK_SPEAKING, -1, 0, 1, 0}, {15600, "loving", XIAOTAI_TALK_SPEAKING, -1, 0, 1, 0},
     {18000, "neutral", XIAOTAI_TALK_IDLE, -1, 0, 0, 0}, {19000, NULL, 0, -1, 0, 0, 0},
 };
+/* A finger at (x + 10, y + 8) of the canvas. */
+#define TAP(at, x, y) {at, NULL, 0, x, y, 0, 0}, {(at) + 100, NULL, 0, -1, 0, 0, 0}
 static const cue_t touch_scene[] = {
-    {0, "neutral", 0, -1, 0, 0, 0}, {1000, NULL, 0, 20, 20, 0, 0}, {1500, NULL, 0, 200, 20, 0, 0},
-    {2000, NULL, 0, 200, 95, 0, 0}, {2500, NULL, 0, 20, 95, 0, 0}, {3000, NULL, 0, -1, 0, 0, 0},
-    {4600, NULL, 0, 50, 50, 0, 0}, {4720, NULL, 0, -1, 0, 0, 0},           /* a poke in the eye */
-    {7800, NULL, 0, 110, 92, 0, 0}, {7920, NULL, 0, -1, 0, 0, 0},          /* on the mouth */
-    {8500, NULL, 0, 110, 40, 0, 0}, {8620, NULL, 0, -1, 0, 0, 0},
-    {9300, NULL, 0, 110, 40, 0, 0}, {9420, NULL, 0, -1, 0, 0, 0},
-    {10100, NULL, 0, 110, 40, 0, 0}, {10220, NULL, 0, -1, 0, 0, 0},        /* four in a row: cross */
-    {10900, NULL, 0, 110, 40, 0, 0}, {11020, NULL, 0, -1, 0, 0, 0},
-    {11700, NULL, 0, 110, 40, 0, 0}, {11820, NULL, 0, -1, 0, 0, 0},        /* six: dizzy */
-    {15500, NULL, 0, 100, 60, 0, 0}, {15900, NULL, 0, 120, 64, 0, 0}, {16300, NULL, 0, 100, 60, 0, 0},
-    {16700, NULL, 0, 120, 64, 0, 0}, {17900, NULL, 0, -1, 0, 0, 0}, {20000, NULL, 0, -1, 0, 0, 0},
+    {0, "neutral", 0, -1, 0, 0, 0},
+    TAP(1000, 110, 30),                                                     /* between the eyes: boop */
+    TAP(3500, 50, 50),                                                      /* an eye */
+    TAP(6000, 110, 90),                                                     /* the mouth: it licks */
+    TAP(8500, 215, 20),                                                     /* aside: it turns to it */
+    TAP(11000, 110, 30), TAP(11300, 110, 30),                               /* two: it wags */
+    TAP(14000, 110, 30), TAP(14350, 110, 30), TAP(14700, 110, 30), TAP(15050, 110, 30),  /* four: it plays */
+    TAP(17500, 110, 30), TAP(17800, 110, 30), TAP(18100, 110, 30),          /* six: dizzy, and it shakes that off */
+    TAP(18400, 110, 30), TAP(18700, 110, 30), TAP(19000, 110, 30),
+    {22000, NULL, 0, 100, 52, 0, 0}, {22600, NULL, 0, 112, 54, 0, 0}, {23200, NULL, 0, 96, 52, 0, 0},  /* petting */
+    {23800, NULL, 0, 112, 54, 0, 0}, {24400, NULL, 0, 100, 52, 0, 0}, {25000, NULL, 0, -1, 0, 0, 0},   /* more? */
+    {28500, NULL, 0, -1, 0, 0, 0},
 };
+#undef TAP
 static const cue_t state_scene[] = {
     {0, "ringing", 0, -1, 0, 0, 0}, {3000, "dialing", 0, -1, 0, 0, 0}, {6000, "offline", 0, -1, 0, 0, 0},
     {9500, "error", 0, -1, 0, 0, 0}, {12500, "sleepy", 0, -1, 0, 0, 0}, {20500, "neutral", 0, -1, 0, 0, 0},
@@ -272,6 +388,7 @@ static const cue_t mood_scene[] = {
 };
 static const struct { const char *name; const cue_t *cues; size_t count; } scenes[] = {
     {"idle", idle_scene, sizeof(idle_scene) / sizeof(*idle_scene)},
+    {"daydream", daydream_scene, sizeof(daydream_scene) / sizeof(*daydream_scene)},
     {"talk", talk_scene, sizeof(talk_scene) / sizeof(*talk_scene)},
     {"touch", touch_scene, sizeof(touch_scene) / sizeof(*touch_scene)},
     {"states", state_scene, sizeof(state_scene) / sizeof(*state_scene)},
@@ -346,5 +463,8 @@ int main(int argc, char **argv)
     speaks();
     listens();
     answers();
+    plays();
+    stays();
+    late();
     return 0;
 }

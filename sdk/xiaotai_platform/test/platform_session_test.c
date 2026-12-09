@@ -81,6 +81,7 @@ static bool profile_fixture, profile_fail_writer, profile_hold_writer;
 static bool profile_fill_slot;
 static bool profile_reply_pressure;
 static bool profile_large;
+static bool profile_internal;   /* the large profile on a board without external RAM */
 static bool profile_fast_hold;
 static enum { PROFILE_NO_HOLD, PROFILE_HOLD_PREFLIGHT, PROFILE_HOLD_PREWIRE } profile_hold_at;
 static bool profile_preflight_gated;
@@ -169,7 +170,7 @@ xiaotai_err_t __wrap_xiaotai_mqtt_publish(xiaotai_mqtt_t *c, const char *topic, 
 
 bool xiaotai_net_provisioning_boot(void) { return provision; }
 bool __wrap_xiaotai_mem_has_external(void);
-bool __wrap_xiaotai_mem_has_external(void) { return profile_large || wire_binding_s3; }
+bool __wrap_xiaotai_mem_has_external(void) { return (profile_large && !profile_internal) || wire_binding_s3; }
 int64_t __real_xiaotai_time_us(void);
 int64_t __wrap_xiaotai_time_us(void);
 int64_t __wrap_xiaotai_time_us(void)
@@ -2447,7 +2448,8 @@ static void wire_profile_case(xiaotai_platform_config_t *c, const char *which)
     profile_preflight_gated = !strcmp(which, "wire_profile_preflight_gated");
     if (!strcmp(which, "wire_profile_preflight_hold")) profile_hold_at = PROFILE_HOLD_PREFLIGHT;
     if (!strcmp(which, "wire_profile_prewire_hold")) profile_hold_at = PROFILE_HOLD_PREWIRE;
-    profile_large = capped || !strcmp(which, "wire_profile_large");
+    profile_internal = !strcmp(which, "wire_profile_large_internal");
+    profile_large = capped || profile_internal || !strcmp(which, "wire_profile_large");
     profile_fill_slot = !strcmp(which, "wire_profile_queue");
     profile_fail_writer = !strcmp(which, "wire_profile_writer_error");
     profile_hold_writer = !strcmp(which, "wire_profile_stale_writer");
@@ -2469,6 +2471,7 @@ static void wire_profile_case(xiaotai_platform_config_t *c, const char *which)
         c->chip_model = "ESP32-P4";
         c->board_model = "Waveshare ESP32-P4-WIFI6-Touch-LCD-3.5";
         if (capped) c->request_body_bytes = 1024;
+        if (profile_internal) c->request_body_bytes = 1536;   /* allocated only while the profile is sent */
     }
 
     if (profile_hold_writer)
@@ -2538,7 +2541,8 @@ static void wire_profile_case(xiaotai_platform_config_t *c, const char *which)
         const xiaotai_platform_request_t ordinary = {.method = XIAOTAI_PLATFORM_POST, .service = "device",
             .path = "/ordinary-cannot-use-extra-capacity", .auth = XIAOTAI_PLATFORM_AUTH_SESSION, .body = payload};
         assert(xiaotai_platform_request(&ordinary, occupy_slot_reply, NULL) == XIAOTAI_ERR_INVALID_ARG);
-        assert(platform.request_limit == 768 && platform.profile_limit == (capped ? 1024U : 2048U));
+        assert(platform.request_limit == 768 &&
+               platform.profile_limit == (capped ? 1024U : profile_internal ? 1536U : 2048U));
         if (capped) assert(!status().profile_ready && !atomic_load(&profile_requests));
         else {
             assert(status().profile_ready && atomic_load(&profile_requests) == 1 && atomic_load(&profile_writes) == 3);

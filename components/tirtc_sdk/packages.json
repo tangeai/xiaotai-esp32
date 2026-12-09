@@ -65,6 +65,15 @@
           "path": "espressif_esp32s31_idf6_1_0/tirtc__espressif_esp32s31_idf6_1_0__esp-idf6.1.0-riscv32-esp15.2.0_20251204__v2.6.3__mini",
           "sha256": "9d8669b188323ae9c67795437412852da61e620faea332cc9090d9f8fc52ef60",
           "contract": "contracts/6.1/esp32s31.json"
+        },
+        "generic-esp32c6": {
+          "version": "2.6.3",
+          "path": "espressif_esp32c6_idf6_1_0/tirtc__espressif_esp32c6_idf6_1_0__esp-idf6.1.0-riscv32-esp15.2.0_20251204__v2.6.3__mini",
+          "sha256": "db4fae02b05abe175d66a4a1f2c1ca83be9c5e244d57bfc0ed7c69362e655e04",
+          "contract": "contracts/6.1/esp32c6.json",
+          "headers_differ": {
+            "tgtrp.h": "adds tgtrp_set_thread_stack_size; the rest of the API is the same"
+          }
         }
       }
     }

@@ -63,7 +63,9 @@ typedef struct {
      * whatever stream it sends on its own. Default false. */
     bool request_downlink;
     /* Bytes of caption text kept, with the terminator. Default 4096 with
-     * external RAM, 193 without. At least 64. */
+     * external RAM; without, 289 where the answer is shown as it is heard
+     * (XIAOTAI_AI_TALK_SENTENCES: the sentence being heard and the next one,
+     * the longest measured being 135 bytes), else 193. At least 64. */
     uint16_t caption_bytes;
     /* Largest inbound command payload, and the conversation link's share of
      * the transport engine's command pool: payload bytes of this link that
@@ -234,7 +236,7 @@ xiaotai_err_t xiaotai_ai_talk_submit(uint32_t session);
 /* ----------------------------------------------------------------- caption */
 
 typedef enum {
-    XIAOTAI_AI_TALK_SPEAKER_NONE = 0,  /* no caption yet in this conversation */
+    XIAOTAI_AI_TALK_SPEAKER_NONE = 0,  /* no caption yet in this conversation, or an answer cut short */
     XIAOTAI_AI_TALK_SPEAKER_USER,      /* what the service understood */
     XIAOTAI_AI_TALK_SPEAKER_AI,        /* what the service answers */
 } xiaotai_ai_talk_speaker_t;
@@ -244,7 +246,10 @@ typedef enum {
 
 /* The current paragraph: the text of one speaker's turn, as far as it has
  * arrived. The text is the service's, without any prefix; applications and
- * themes add what they show around it. */
+ * themes add what they show around it. An answer longer than the module keeps
+ * goes on: its oldest sentences, which have been heard, give way to the new
+ * ones (the text then begins with the oldest kept). One cut short (interrupt)
+ * is empty at once, and what is left of it to come is not shown. */
 typedef struct {
     /* In: the revision the caller already has (0: none). Out: the current one.
      * It advances with every change of the text, the speaker or the flags and
@@ -282,6 +287,38 @@ typedef struct {
 /* [owner] True when the caption changed since caption->revision: every field
  * is then filled. False: nothing was written. */
 bool xiaotai_ai_talk_caption_read(xiaotai_ai_talk_caption_t *caption);
+
+/* Where the voice of the answer is, for whoever shows its words as they are
+ * heard: the sentence being heard now (a moment before, as it takes that long
+ * to show), and how long it lasts. A sentence begins where the service says
+ * in its answer's voice (begin_time_ms); the answer's first at its first
+ * sound, one it gave no time as long after the first as its caption came
+ * after the first's (they come at the voice's pace). The answer's time counts
+ * from its first sound as the speaker gives it (xiaotai_media_voice_began),
+ * looked for until 1.5 s after its first caption came; before that, and when
+ * none is heard (the speaker is muted), from when that caption came. Going on
+ * to a sentence, the one before is looked at: heard to begin up to 0.3 s off
+ * from when it was due, the answer's time is put right by that much (the
+ * playout dropped or stretched some of the voice). */
+typedef struct {
+    uint32_t session, paragraph;  /* those of the caption */
+    uint32_t sentence;            /* which sentence of the answer, from 1 */
+    size_t from, size;            /* its bytes in the caption's text */
+    int32_t heard_ms;             /* how long it has been heard; negative: it is that much ahead */
+    /* How long it is heard: until the next one begins, until it ends as the
+     * service said (end_time_ms), or as long as its words take (some 180 ms
+     * a character). */
+    uint32_t span_ms;
+    int32_t next_ms;              /* until the next one is to be shown; -1: none has come yet */
+    bool heard;                   /* timed by the answer's sound, not by when its captions came */
+    bool settled;                 /* the first sound was heard or given up for: the times stand */
+} xiaotai_ai_talk_voice_t;
+
+/* [owner] Of the caption as xiaotai_ai_talk_caption_read gives it now. False
+ * when that is not the AI's answer, or holds no sentence, and always without
+ * XIAOTAI_AI_TALK_SENTENCES (ai_talk_config.h). Once a sentence is given, an
+ * earlier one is not, in that answer. */
+bool xiaotai_ai_talk_voice(xiaotai_ai_talk_voice_t *voice);
 
 /* ------------------------------------------------------------------- tools */
 

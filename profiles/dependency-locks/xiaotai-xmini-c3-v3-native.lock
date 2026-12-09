@@ -47,6 +47,6 @@ direct_dependencies:
 - espressif/esp_codec_dev
 - espressif/mqtt
 - idf
-manifest_hash: 9a34a346f54ebcf64dabf33f9eb13b2847b6068d50e30233cb6483f79c8bf22c
+manifest_hash: 3603b5329e9293638f9adf3e8743374cce6b7affccafdbd7fea2ecef0dc4ef90
 target: esp32c3
 version: 3.0.0

@@ -834,6 +834,33 @@ void xt_links_count(uint8_t *requested, uint8_t *open, uint8_t *releasing)
     if (releasing) *releasing = l;
 }
 
+uint8_t xt_links_open_needing_signaling(void)
+{
+    uint8_t n = 0;
+    if (xt.slots && xt.sync_ready) {
+        xiaotai_critical_enter(&xt.lock);
+        for (uint8_t i = 0; i < xt.links_max; ++i) {
+            if (atomic_load(&xt.slots[i].state) == XT_SLOT_OPEN && !xt.slots[i].profile.signaling_optional) ++n;
+        }
+        xiaotai_critical_exit(&xt.lock);
+    }
+    return n;
+}
+
+uint32_t xt_links_open_inbound(void)
+{
+    uint32_t generation = 0;
+    if (xt.slots && xt.sync_ready) {
+        xiaotai_critical_enter(&xt.lock);
+        for (uint8_t i = 0; !generation && i < xt.links_max; ++i) {
+            if (atomic_load(&xt.slots[i].state) == XT_SLOT_OPEN && xt.slots[i].listener_id)
+                generation = atomic_load(&xt.slots[i].generation);
+        }
+        xiaotai_critical_exit(&xt.lock);
+    }
+    return generation;
+}
+
 static void submit_one(void)
 {
     if (xt_link_admissible() != XIAOTAI_OK) return;

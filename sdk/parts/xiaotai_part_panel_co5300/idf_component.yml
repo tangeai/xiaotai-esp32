@@ -1,0 +1,4 @@
+dependencies:
+  espressif/esp_lcd_co5300:
+    version: "==2.2.0"
+    require: private
