@@ -20,10 +20,26 @@ static void count(atomic_uint_least32_t *counter, size_t amount)
 
 void console_note_rx_overflow(size_t bytes) { count(&s_overflows, bytes); }
 
+const xiaotai_console_backend_t *_Atomic console_backend;
+static size_t s_capacity = CONSOLE_RX_DEFAULT;
+
+void xiaotai_console_set_backend(const xiaotai_console_backend_t *backend)
+{
+    if (!backend || atomic_load(&console_backend)) return;
+    /* Under the output lock, so a write is never split across two devices.
+     * The console opens before the board comes up (xiaotai_start()): the
+     * device a board part supplies is opened here and takes over the next
+     * read and write. */
+    console_io_lock();
+    if (!atomic_load(&s_opened) || backend->open(s_capacity) == XIAOTAI_OK) atomic_store(&console_backend, backend);
+    console_io_unlock();
+}
+
 xiaotai_err_t xiaotai_console_open(const xiaotai_console_config_t *config)
 {
     if (atomic_load(&s_opened)) return XIAOTAI_OK;
     const size_t capacity = config && config->rx_buffer_bytes ? config->rx_buffer_bytes : CONSOLE_RX_DEFAULT;
+    s_capacity = capacity;
     xiaotai_err_t err = console_io_open(capacity);
     if (err == XIAOTAI_OK) atomic_store(&s_opened, true);
     return err;

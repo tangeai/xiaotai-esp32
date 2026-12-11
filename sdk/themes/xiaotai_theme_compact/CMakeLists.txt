@@ -9,6 +9,8 @@
 set(sources src/compact_theme.c src/compact_kit.c src/compact_pages.c src/compact_form.c)
 set(requires xiaotai_port xiaotai_framework xiaotai_hal xiaotai_ui xiaotai_theme_lcd_kit)
 if(ESP_PLATFORM)
+    # The kit links the 26 px face only with THEME_LCD_LARGE_TEXT; the sdkconfig is not read yet in
+    # the early expansion pass.
     if(NOT CMAKE_BUILD_EARLY_EXPANSION AND NOT CONFIG_XIAOTAI_THEME_LCD_LARGE_TEXT)
         message(FATAL_ERROR "theme_compact draws with the kit's 26 px face: its manifest sets THEME_LCD_LARGE_TEXT")
     endif()

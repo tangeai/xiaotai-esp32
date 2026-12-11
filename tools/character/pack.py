@@ -27,7 +27,19 @@ SLOT_FACE = 137           # 3 whole-face pictures: puffed cheeks, crying, (free)
 SLOT_POSE = 140           # POSES whole-figure pictures, in the order of POSE_NAMES
 POSES = 24
 POSE_NAMES = ("wave", "cheer", "think", "shy", "sulk", "stretch", "sleep", "highfive", "shrug", "dance",
-              "laugh", "nod", "tilt", "listen", "surprise", "heart", "pet")
+              "laugh", "nod", "tilt", "listen", "surprise", "heart", "pet",
+              # Seated at her desk (a figure in her room): bowing, a lock of hair put behind her ear, rubbing her eyes
+              # awake, caught napping (smoothing her fringe), a yawn behind her hand.
+              "bow", "tuck", "rub", "caught", "yawn",
+              # Her own time at her desk: reading, looking up from the book, writing, chin on her hand, looking out of the
+              # window, at the lamp; a cup of tea (held low, lifted, blown on, sipped, the breath out, looking out with it,
+              # held out to you); a card held up, a notebook hugged. The first two take the last places of the first
+              # block, the others go on in POSES_MORE (slot_of_pose()).
+              "read", "read_up", "write", "chin", "window", "lamp", "tea_low", "tea_lift", "tea_blow", "tea_sip",
+              "tea_relax", "tea_window", "tea_offer", "card", "hug",
+              # Writing, her eyes come up to you for a moment (the writing picture with other eyes); a wish, her palms
+              # together and her eyes shut.
+              "peek", "wish")
 # How she gets from one picture to the next (a clip's style).
 STYLES = {"pop": 0, "soft": 1, "beat": 2}
 # Added later: open eyes with another look, and the brows of someone who comforts or is serious.
@@ -47,15 +59,40 @@ SLOT_FX, FX_FRAMES = 186, 12
 FX_NAMES = ("heart", "zed", "note", "sparkle_gold", "drop", "question", "exclaim", "puff", "heart_small", "sparkle_sky",
             "glint", "ring_gold", "ring_sky", "burst", "petal", "rose", "ribbon", "note2", "orb_gold", "orb_pink", "orb_sky",
             "orb_lilac", "aura")
-SLOT_COUNT = SLOT_FX + len(FX_NAMES) * FX_FRAMES
-assert SLOT_COUNT == 462
+# Added later: the poses past the first block, then small pictures on her desk in front of her (PROP_NAMES), each at
+# its own place.
+SLOT_POSE_MORE = SLOT_FX + len(FX_NAMES) * FX_FRAMES
+POSES_MORE = 24
+SLOT_PROP = SLOT_POSE_MORE + POSES_MORE
+# The words on the little card she holds up on a day to remember (the 7th, 30th, 100th and 365th day you have known
+# each other), drawn over the picture of her holding it; the little cake on her desk a year after you met (its candle's
+# flame is the firmware's).
+PROP_NAMES = ("cup", "note_open", "note_shut", "card_7", "card_30", "card_100", "card_365", "cake")
+PROPS = 8
+SLOT_COUNT = SLOT_PROP + PROPS
+assert SLOT_POSE_MORE == 462 and SLOT_COUNT == 494 and len(POSE_NAMES) <= POSES + POSES_MORE and len(PROP_NAMES) <= PROPS
+
+
+def slot_of_pose(index):
+    """The slot of the pose at `index` in POSE_NAMES."""
+    return SLOT_POSE + index if index < POSES else SLOT_POSE_MORE + index - POSES
 EMPTY = 0xFFFF
 
 # Layout values, in display pixels from the anchor.
 LAYOUT = ("ears_top", "hair_top", "brow_y", "eye_y", "cheek_y", "mouth_y", "neck_y", "ear_base_y", "eye_lx", "eye_rx",
           "face_x", "head_half", "tail_x0", "tail_x1", "tail_top", "brow_lx", "brow_rx", "cheek_dx", "blush_rx",
           "blush_ry", "ear_lx0", "ear_lx1", "ear_rx0", "ear_rx1", "shoulder_half", "arm_lx", "arm_rx", "arm_top",
-          "hand_lx", "hand_ly", "hand_rx", "hand_ry", "hand_half", "yaw_shift", "shoulder_y")
+          "hand_lx", "hand_ly", "hand_rx", "hand_ry", "hand_half", "yaw_shift", "shoulder_y",
+          # Where the tea is, for the steam over it: in the cup on her desk, then in her hands in each picture of a cup
+          # of tea (tea_low .. tea_offer); 0, 0: none.
+          *(f"cup{i}_{axis}" for i in range(8) for axis in "xy"),
+          # The corner of the pages of the book she reads, where a page catches the light as she turns it.
+          "page_x", "page_y",
+          # The poses whose face lies where the base picture's does, so that her own eyes may be drawn over theirs:
+          # pose n of POSE_NAMES (from 0) is bit n % 15 of face_poses<n // 15>.
+          "face_poses0", "face_poses1", "face_poses2",
+          # The tip of the candle on the cake, where its flame burns.
+          "wick_x", "wick_y")
 
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]], dtype=np.float32) / 16.0
 

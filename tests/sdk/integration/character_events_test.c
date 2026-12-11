@@ -17,8 +17,10 @@
 #include "xiaotai/interaction.h"
 #include "xiaotai/media.h"
 #include "xiaotai/modules/ai_talk.h"
+#include "xiaotai/modules/binding.h"
 #include "xiaotai/modules/call.h"
 #include "xiaotai/modules/settings.h"
+#include "xiaotai/modules/wake.h"
 #include "xiaotai/net.h"
 #include "xiaotai/platform.h"
 
@@ -35,7 +37,8 @@ int main(void)
         XIAOTAI_EVENT_PLATFORM_OFFLINE, XIAOTAI_EVENT_CALL_INCOMING, XIAOTAI_EVENT_CALL_CONNECTED,
         XIAOTAI_EVENT_CALL_ENDED, XIAOTAI_EVENT_APP_ALARM_RINGING, XIAOTAI_EVENT_AI_TALK_STATE, XIAOTAI_EVENT_SETTINGS_CHANGED,
         XIAOTAI_EVENT_SETTINGS_REFUSED, XIAOTAI_EVENT_INPUT_REJECTED, XIAOTAI_EVENT_MEDIA_OUTPUT_ERROR,
-        XIAOTAI_EVENT_APP_COMPANION_SENTENCE,
+        XIAOTAI_EVENT_APP_COMPANION_SENTENCE, XIAOTAI_EVENT_BINDING_BOUND, XIAOTAI_EVENT_BINDING_NEEDED,
+        XIAOTAI_EVENT_WAKE_DETECTED,
     };
     const size_t count = sizeof(published) / sizeof(published[0]);
     int failures = 0;

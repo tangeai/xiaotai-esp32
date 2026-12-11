@@ -38,6 +38,8 @@
       "discovery_url": "http://ep-open.tangeopen.com/services",
       "board_model": "@board.identity.profile_model",
       "chip_model": "@board.identity.profile_chip",
+      "hw_rev": "@board.identity.revision",
+      "firmware_family": "tangeai/xiaotai-esp32",
       "retry_ms": "XIAOTAI_PLATFORM_NO_RETRY",
       "clock_release_after_sync": true,
       "heartbeat_when_ready_only": true,

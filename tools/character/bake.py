@@ -302,6 +302,8 @@ def main():
     parser.add_argument("--pictures", type=Path, help="flat recipes: the folder that holds the recipe's pictures")
     parser.add_argument("--recipe", type=Path, default=Path(__file__).resolve().parent / "recipes" / "xiaotai.json")
     parser.add_argument("--out", type=Path, default=COMPONENT / "assets" / "character.pack")
+    parser.add_argument("--height", type=int, help="flat recipes: her height in display pixels in place of the "
+                        "recipe's (about the page's height less 40); the effects and the sink follow")
     parser.add_argument("--preview", type=Path, help="folder for one PNG per sprite")
     parser.add_argument("--cache", type=Path, help="folder that keeps baked sprites: a sprite found there is not "
                         "drawn again (empty it after changing the recipe)")

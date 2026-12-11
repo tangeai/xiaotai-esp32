@@ -18,20 +18,21 @@ foreach(property IN ITEMS XIAOTAI_SELECTED XIAOTAI_SELECTED_COMPONENTS XIAOTAI_G
                           XIAOTAI_TIRTC_PACKAGE XIAOTAI_PORT_V3_PRODUCT DEPENDENCIES_LOCK)
     idf_build_set_property(${property} "${${property}}")
 endforeach()
-set(PROJECT_VER "0.5.4-rc.2")
+set(PROJECT_VER "0.5.5")
 string(REPLACE "-" "_" project_name "${XIAOTAI_PRODUCT_NAME}")
 project("${project_name}")
 
 # Data a unit carries behind the application image, in the same file (scripts/image_trailer.py).
-# It is attached as soon as the image exists, before anything checks, flashes or merges it.
+# It is attached as soon as the image exists, before anything checks, flashes or merges it. A list
+# of files is attached one behind the other.
 idf_build_get_property(image_trailer XIAOTAI_IMAGE_TRAILER)
 if(image_trailer)
     idf_build_get_property(trailer_python PYTHON)
     set(trailer_script "${XIAOTAI_REPO}/scripts/image_trailer.py")
     add_custom_target(xiaotai_image_trailer
         COMMAND "${trailer_python}" "${trailer_script}" attach "${CMAKE_BINARY_DIR}/${CMAKE_PROJECT_NAME}.bin"
-                "${image_trailer}" --record "${CMAKE_BINARY_DIR}/image_trailer.json"
-        DEPENDS "${CMAKE_BINARY_DIR}/.bin_timestamp" "${image_trailer}" "${trailer_script}"
+                ${image_trailer} --record "${CMAKE_BINARY_DIR}/image_trailer.json"
+        DEPENDS "${CMAKE_BINARY_DIR}/.bin_timestamp" ${image_trailer} "${trailer_script}"
         VERBATIM)
     add_dependencies(gen_project_binary xiaotai_image_trailer)
 endif()

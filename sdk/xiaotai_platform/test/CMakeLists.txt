@@ -5,6 +5,7 @@
 xiaotai_host_test(platform_url SOURCES platform_url_test.c LINK xiaotai_platform INCLUDE ../src)
 xiaotai_host_test(platform_json_code SOURCES platform_json_code_test.c LINK xiaotai_platform)
 xiaotai_host_test(platform_envelope SOURCES platform_envelope_test.c LINK xiaotai_platform INCLUDE ../src)
+xiaotai_host_test(platform_profile_version SOURCES platform_profile_version_test.c LINK xiaotai_platform)
 xiaotai_host_test(platform_signature_contract SOURCES platform_signature_test.c LINK xiaotai_platform INCLUDE ../src)
 target_link_options(platform_signature_contract PRIVATE "LINKER:--wrap=xiaotai_identity_get"
                     "LINKER:--wrap=xiaotai_clock_unix_ms" "LINKER:--wrap=xiaotai_random")
@@ -52,7 +53,7 @@ target_link_options(platform_session_boot PRIVATE "LINKER:--wrap=xiaotai_time_us
                    "LINKER:--wrap=xiaotai_mem_has_external" "LINKER:--wrap=xiaotai_http_create"
                    "LINKER:--wrap=xiaotai_http_perform"
                    "LINKER:--wrap=xiaotai_delay_ms" "LINKER:--wrap=xiaotai_mem_stats"
-                   "LINKER:--wrap=platform_signaling_heap_reaped")
+                   "LINKER:--wrap=platform_signaling_heap_reaped" "LINKER:--wrap=xiaotai_firmware")
 foreach(scenario provision boot_error boot_error_type clock_config auth_ignore auth_pause auth_pause_link auth_relogin
                  refresh_on refresh_off refresh_c3_pause refresh_cooldown expiry
                  broker_gate broker_start_gate
@@ -91,7 +92,8 @@ foreach(scenario server_error wrong_status fractional string duplicate trailing 
     add_test(NAME platform_session_login_wire_${scenario} COMMAND platform_session_boot login_wire_${scenario})
     set_tests_properties(platform_session_login_wire_${scenario} PROPERTIES LABELS xiaotai_platform TIMEOUT 20)
 endforeach()
-foreach(scenario document mz28 retry biz_retry no_biz_retry no_retry unbound defer writer_error stale_writer queue
+foreach(scenario document mz28 lean lean_refused lean_plain retry biz_retry no_biz_retry no_retry unbound defer
+                 writer_error stale_writer queue
                  large large_cap large_internal wait_rtc rtc_first fast_hold preflight_hold prewire_hold preflight_gated
                  response_matrix reply_pressure reply_pressure_stale reply_pressure_retry)
     add_test(NAME platform_session_wire_profile_${scenario} COMMAND platform_session_boot wire_profile_${scenario})

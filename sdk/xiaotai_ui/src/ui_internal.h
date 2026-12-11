@@ -181,8 +181,11 @@ typedef struct {
 typedef struct {
     ui_power_request_t *request;
     uint32_t active_at, retry_due;
-    uint8_t brightness;
-    bool awake, activity_pending, retry, pointer, suppressed, redraw, force_frame;
+    /* The theme's farewell (xiaotai_theme_t.farewell): until when, and when the backlight begins to fade; the rise
+     * of the backlight after a wake: from when. `lit` is the level last given to the backlight. */
+    uint32_t leave_until, fade_at, rise_at;
+    uint8_t brightness, lit;
+    bool awake, activity_pending, retry, pointer, suppressed, redraw, force_frame, leaving, rising, farewelled;
 } ui_power_t;
 
 typedef enum { UI_POINTER_IDLE, UI_POINTER_GESTURE, UI_POINTER_RAW } ui_pointer_mode_t;
@@ -444,7 +447,9 @@ void ui_diag_step(ui_display_t *display);
 void ui_diag_shutdown(ui_display_t *display);
 bool ui_diag_pending(ui_display_t *display);
 bool ui_diag_activity(void);
-xiaotai_err_t ui_capture_named(uint8_t display, xiaotai_ui_capture_t *out, char view[32], uint32_t timeout_ms);
+/* `area` NULL: the whole display, as it is drawn. */
+xiaotai_err_t ui_capture_named(uint8_t display, const xiaotai_ui_capture_area_t *area, xiaotai_ui_capture_t *out,
+                               char view[32], uint32_t timeout_ms);
 void ui_view_name(const xiaotai_view_t *view, char *out, size_t capacity);
 void ui_count_flush(ui_display_t *display, uint32_t pixels, size_t bytes, uint64_t wait_us);
 void ui_trace_span(ui_display_t *display, ui_span_kind_t kind, int64_t us);
@@ -484,7 +489,7 @@ xiaotai_err_t ui_lvgl_accelerate(bool on);
 /* LVGL's memory as one line ("" where the port says nothing about it). */
 void ui_lvgl_memory(char *words, size_t capacity);
 #if XIAOTAI_UI_CAPTURE
-xiaotai_err_t ui_lvgl_capture(ui_display_t *display, xiaotai_ui_capture_t *capture);
+xiaotai_err_t ui_lvgl_capture(ui_display_t *display, const xiaotai_ui_capture_area_t *area, xiaotai_ui_capture_t *capture);
 #endif
 #endif
 

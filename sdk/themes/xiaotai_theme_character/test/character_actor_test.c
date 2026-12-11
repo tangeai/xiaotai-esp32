@@ -10,6 +10,8 @@
 #include "lvgl.h"
 #include "chr.h"
 #include "chr_director.h"
+#include "chr_room.h"
+#include "chr_scene.h"
 #include "xiaotai/port/sys.h"
 #include "xiaotai/theme_character.h"
 #include "xiaotai/theme_lcd.h"
@@ -29,6 +31,7 @@ static int failures;
 enum { W = 1024, H = 600, FRAME = 24 };
 static const xiaotai_theme_lcd_actor_t *const actor = &xiaotai_theme_character_actor;
 static const xiaotai_display_desc_t panel = {.width = W, .height = H, .pixel = XIAOTAI_PIXEL_RGB565};
+static const xiaotai_display_desc_t *shown_panel = &panel;
 static lv_display_t *display;
 static lv_obj_t *widget;
 static void *state;
@@ -40,16 +43,28 @@ static bool return_shows;
 int64_t __wrap_xiaotai_time_us(void);
 int64_t __wrap_xiaotai_time_us(void) { return (int64_t)now_ms * 1000; }
 const xiaotai_display_desc_t *__wrap_xiaotai_ui_host_display(const xiaotai_ui_host_t *host);
-const xiaotai_display_desc_t *__wrap_xiaotai_ui_host_display(const xiaotai_ui_host_t *host) { (void)host; return &panel; }
+const xiaotai_display_desc_t *__wrap_xiaotai_ui_host_display(const xiaotai_ui_host_t *host) { (void)host; return shown_panel; }
 void *__wrap_xiaotai_ui_host_root(const xiaotai_ui_host_t *host);
 void *__wrap_xiaotai_ui_host_root(const xiaotai_ui_host_t *host) { (void)host; return display; }
+/* What she tells the screen (late at night, the end of a talk): counted. */
+static unsigned activities;
+void __wrap_xiaotai_ui_activity(void);
+void __wrap_xiaotai_ui_activity(void) { ++activities; }
 xiaotai_err_t __wrap_xiaotai_ui_host_painter(const xiaotai_ui_host_t *host, void *painted, xiaotai_ui_paint_fn_t paint, void *ctx);
+static xiaotai_ui_paint_fn_t painter;
+static void *painter_ctx;
 xiaotai_err_t __wrap_xiaotai_ui_host_painter(const xiaotai_ui_host_t *host, void *painted, xiaotai_ui_paint_fn_t paint, void *ctx)
 {
     (void)host;
-    (void)ctx;
+    painter = paint;
+    painter_ctx = ctx;
     return painted && paint ? XIAOTAI_OK : XIAOTAI_ERR_INVALID_ARG;
 }
+/* Her room, which the host build carries: only test_room() has it, the others are of the actor without one. */
+static bool with_room;
+bool __real_chr_room_carried(uint16_t width, uint16_t height);
+bool __wrap_chr_room_carried(uint16_t width, uint16_t height);
+bool __wrap_chr_room_carried(uint16_t width, uint16_t height) { return with_room && __real_chr_room_carried(width, height); }
 void __real_chr_inspect(const chr_t *c, chr_info_t *out);
 void __wrap_chr_inspect(const chr_t *c, chr_info_t *out);
 void __wrap_chr_inspect(const chr_t *c, chr_info_t *out)
@@ -359,12 +374,82 @@ static void test_hidden_answer(void)
     leave();
 }
 
+/* Square and landscape pages from 440 to 720 high are hers, upright ones are
+ * not; the pack decides the rest: the shipped one is baked for a page about
+ * 600 high and is refused on a 480 one (there would be no room for her head),
+ * leaving the theme's own face. */
+static void test_page_sizes(void)
+{
+    static const xiaotai_display_desc_t square = {.width = 480, .height = 480, .pixel = XIAOTAI_PIXEL_RGB565};
+    static const xiaotai_display_desc_t upright = {.width = 480, .height = 640, .pixel = XIAOTAI_PIXEL_RGB565};
+    static const xiaotai_display_desc_t low = {.width = 800, .height = 400, .pixel = XIAOTAI_PIXEL_RGB565};
+    CHECK(actor->match(&square) > 0 && !actor->match(&upright) && !actor->match(&low));
+    shown_panel = &square;
+    void *other = &other;
+    CHECK(actor->start((const xiaotai_ui_host_t *)&square, &other) == XIAOTAI_ERR_NOT_SUPPORTED && !other);
+    shown_panel = &panel;
+}
+
+/* In her room: the room is the page's ground and is painted under her; the first meeting plays once the device is
+ * bound and online, and only once; a farewell is her falling asleep, and the waking after it a scene, not a stretch. */
+static void test_room(void)
+{
+    actor->stop(state);
+    with_room = true;
+    CHECK(actor->start((const xiaotai_ui_host_t *)&panel, &state) == XIAOTAI_OK && state);
+    if (!state) return;
+    CHECK(actor->scenery(state));
+    view("neutral", XIAOTAI_TALK_IDLE);
+    page(false);
+    on(1000);
+    /* A band across her and the desk's edge: every pixel of it is painted. */
+    enum { ROWS = 40 };
+    static uint16_t band[W * ROWS];
+    memset(band, 0, sizeof(band));
+    const xiaotai_ui_surface_t target = {.pixels = (uint8_t *)band, .x = 0, .y = 510, .width = W, .height = ROWS,
+                                         .stride = W * 2U, .pixel = XIAOTAI_PIXEL_RGB565};
+    CHECK(painter && painter(painter_ctx, &target, 0, 0));
+    unsigned blank = 0;
+    for (unsigned i = 0; i < W * ROWS; ++i) blank += band[i] == 0;
+    CHECK(blank < W * ROWS / 50U);
+    chr_director_handle("binding.bound", 0, "");
+    chr_director_handle("platform.online", 0, "");
+    chr_director_set_met(-1);
+    on(FRAME);
+    CHECK(chr_scenes_playing() == CHR_SCENE_MEET);
+    on(15000);
+    const char *words = NULL, *hint = NULL;
+    actor->lines(state, &words, &hint);
+    CHECK(chr_scenes_playing() == CHR_SCENE_NONE && chr_director_met_day() >= 0 && words && hint);
+    on(1000);
+    CHECK(chr_scenes_playing() == CHR_SCENE_NONE);
+    uint32_t fade = 0;
+    CHECK(actor->farewell(state, true, &fade) == 6000U && fade == 3000U && actor->sleep_sooner(state) == 0U);
+    on(6200);
+    actor->sleep(state, true);
+    now_ms += 300000;
+    actor->sleep(state, false);
+    on(FRAME);
+    const chr_scene_t woke = chr_scenes_playing();
+    CHECK(woke >= CHR_SCENE_WAKE_TOUCH && woke <= CHR_SCENE_WAKE_LATE && she.cue != CHR_CUE_STRETCH);
+    on(9000);
+    CHECK(chr_scenes_playing() == CHR_SCENE_NONE);
+    /* On the way to a light by and by, the same light asked for at once is there at once. */
+    chr_room_light_now(&chr_lights[CHR_LIGHT_DAY]);
+    chr_room_light(&chr_lights[CHR_LIGHT_LATE], 25, 2400, false);
+    CHECK(chr_room_changing() && chr_room_target_named() == CHR_LIGHT_LATE);
+    chr_room_light(&chr_lights[CHR_LIGHT_LATE], 1, 1000, true);
+    CHECK(!chr_room_changing() && chr_room_target_named() == CHR_LIGHT_LATE);
+    leave();
+}
+
 int main(void)
 {
     lv_init();
     display = lv_display_create(W, H);
     static uint8_t buffer[W * 2 * 20];
     lv_display_set_buffers(display, buffer, NULL, sizeof(buffer), LV_DISPLAY_RENDER_MODE_PARTIAL);
+    test_page_sizes();
     CHECK(actor->match(&panel) && actor->start((const xiaotai_ui_host_t *)&panel, &state) == XIAOTAI_OK && state);
     if (!state) return EXIT_FAILURE;
     test_first();
@@ -373,6 +458,7 @@ int main(void)
     test_sleep();
     test_preview();
     test_hidden_answer();
+    test_room();
     actor->stop(state);
     lv_display_delete(display);
     lv_deinit();

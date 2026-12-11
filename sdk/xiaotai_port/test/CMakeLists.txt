@@ -88,3 +88,5 @@ xiaotai_host_test(port_mem_watermark SOURCES mem_watermark_test.c INCLUDE_ONLY x
 target_compile_definitions(port_mem_watermark PRIVATE __riscv=1 CONFIG_SOC_RTC_FAST_MEM_SUPPORTED=1)
 xiaotai_host_test(port_mem_nonrtc SOURCES mem_watermark_test.c INCLUDE_ONLY xiaotai_port INCLUDE mem_stubs)
 target_compile_definitions(port_mem_nonrtc PRIVATE __riscv=1 __riscv_atomic=1)
+xiaotai_host_test(port_mem_reserve_pool SOURCES mem_watermark_test.c INCLUDE_ONLY xiaotai_port INCLUDE mem_stubs)
+target_compile_definitions(port_mem_reserve_pool PRIVATE CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=131072)

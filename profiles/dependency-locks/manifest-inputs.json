@@ -78,6 +78,18 @@
     "sdk/xiaotai_wake/idf_component.yml": "1896e588419bb1af74c3dbd41a9adeefb3c00606d40f2739fb8944c07ec1e5ba"
    }
   },
+  "profiles/dependency-locks/idf6.1/xiaotai-mosaico-native.lock": {
+   "manifest_hash": "767a5c2a97e789a860367d9e19a6449da3a789fdb1f51c097afe919660de9324",
+   "manifests": {
+    "profiles/xiaotai-mosaico-idf6.1-native.yml": "fc2871e5d5c1b5c7b47a0a73f0dbd5691f81e5b254820b334b5904b1db391b8b",
+    "sdk/parts/xiaotai_part_audio/idf_component.yml": "539710f3e380e5df7814ca7d352db9718dd652e3599402cdc0e7a199a0150cf4",
+    "sdk/parts/xiaotai_part_panel_co5300/idf_component.yml": "7255e9bfe4915bf5e9939d55e96540af2389a5cc58c7406e3d96ca4836930a97",
+    "sdk/parts/xiaotai_part_usb_console/idf_component.yml": "fc4976cbdd27e30090b68463af38a0e71df23f1ce47f22ee52e35f5108c5ad1b",
+    "sdk/xiaotai_media/idf_component.yml": "73402ca63eb86419717cdd92cb3306cc13e06df116e89412c1f33835eedf7835",
+    "sdk/xiaotai_ui/idf_component.yml": "46acd86f00972b5ff703a4928ea3ee0adbe6537332030c50a26646542e78c5bc",
+    "sdk/xiaotai_wake/idf_component.yml": "1896e588419bb1af74c3dbd41a9adeefb3c00606d40f2739fb8944c07ec1e5ba"
+   }
+  },
   "profiles/dependency-locks/idf6.1/xiaotai-szpi-s3-native.lock": {
    "manifest_hash": "51c41a6664a357c9977fbeac375654d128e319e808631ca78065dae1b8fc6a67",
    "manifests": {

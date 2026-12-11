@@ -43,6 +43,13 @@ static const policy_t lcd_four_only = {
     .activities = FOUR,
     .wins = {[CALL] = FOUR & ~ACTIVITY(CALL), [AI] = ACTIVITY(ROOM) | ACTIVITY(STREAM), [ROOM] = ACTIVITY(STREAM)},
 };
+/* A colour screen with recognition but no alarms: recognition waits beside
+ * AI and never takes over a room or a stream. */
+static const policy_t lcd_recognition = {
+    .activities = FOUR | ACTIVITY(RECOGNITION),
+    .wins = {[CALL] = (FOUR & ~ACTIVITY(CALL)) | ACTIVITY(RECOGNITION), [AI] = ACTIVITY(ROOM) | ACTIVITY(STREAM),
+             [ROOM] = ACTIVITY(STREAM)},
+};
 /* A doorbell without a screen makes and takes device calls, nothing else. */
 static const policy_t doorbell_only = {.activities = ACTIVITY(CALL)};
 
@@ -55,6 +62,7 @@ static const policy_t *product_policy(void)
         {"xiaotai-szpi-s3", &lcd_five},
         {"xiaotai-cores3-lite", &lcd_five},
         {"xiaotai-jc1060f570c", &lcd_five},
+        {"xiaotai-mosaico", &lcd_recognition},
         {"xiaotai-waveshare-c6-amoled", &lcd_four_only},
         {"xiaotai-waveshare-p4-rev3", &lcd_five},
         {"xiaotai-wt99p461-s1-1v1", &lcd_five},

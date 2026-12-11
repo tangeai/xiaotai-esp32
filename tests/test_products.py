@@ -29,7 +29,10 @@ COMPATIBILITY_PRODUCTS = frozenset({
 RETIRED_PRODUCTS = frozenset({"xiaotai-mz28-ai-ppd"})
 BOARD_IDENTITY_REFS = {
     "board_model": "@board.identity.profile_model", "chip_model": "@board.identity.profile_chip",
+    "hw_rev": "@board.identity.revision",
 }
+# One source for every product: the platform keeps firmware lines on one board apart by it.
+FIRMWARE_FAMILY = "tangeai/xiaotai-esp32"
 
 
 def read_json(path):
@@ -391,6 +394,14 @@ class InventoryTests(unittest.TestCase):
         self.populate(root, "products/b/product.json", product)
         with self.assertRaisesRegex(AssertionError, "expected every existing product once"):
             load_inventory(root, expected=expected)
+
+    def test_every_product_reports_its_board_and_the_firmware_family(self):
+        for product in load_inventory(ROOT):
+            with self.subTest(product=product["name"]):
+                platform = product.get("parameters", {}).get("platform", {})
+                for field, reference in BOARD_IDENTITY_REFS.items():
+                    self.assertEqual(platform.get(field), reference)
+                self.assertEqual(platform.get("firmware_family"), FIRMWARE_FAMILY)
 
     def test_retired_products_are_gone(self):
         active = {product["name"] for product in load_inventory(ROOT)}

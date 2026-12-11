@@ -8,11 +8,15 @@
 #include <math.h>
 #include <stdatomic.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "chr.h"
 #include "chr_director.h"
+#include "chr_room.h"
+#include "chr_scene.h"
 #include "lvgl.h"
 #include "src/misc/cache/instance/lv_image_cache.h"
+#include "xiaotai/port/clock.h"
 #include "xiaotai/port/mem.h"
 #include "xiaotai/port/os.h"
 #include "xiaotai/port/sys.h"
@@ -22,6 +26,14 @@
 /* A step is due a little before the next refresh of a 40 Hz panel: a light frame is then shown on
  * the very next one, a heavy frame on the one after. */
 enum { FRAME_MS = 24, DOZE_MS = 3000, AWAY_MS = 1000 };
+/* In her room she sits at her desk, the top of the picture this far below the page's top edge; a screen that comes on
+ * within this long of the wake word is woken by it; the clock is read again this often. */
+enum { SEAT_TOP = 48, WORD_WAKES_MS = 2000, CLOCK_MS = 1000 };
+/* The most rects of the page the snow outside her window asks to draw again at a time (with hers, well within the
+ * kit's areas). */
+enum { SNOW_RECTS = 12 };
+/* A tap on a thing in her room: up within this long, and having moved no further than this (pixels). */
+enum { TAP_MS = 600, TAP_SLIP = 24 };
 /* Painting is shared with a second core when the part to redraw has at least this many rows and
  * pixels: below that, waking the other core costs more than it saves. It is cut into bands of
  * BAND_ROWS rows. */
@@ -47,6 +59,7 @@ typedef struct {
     const chr_t *chr;
     chr_target_t stage;
     int bands;
+    int16_t desk_y;             /* her room's desk, which she is drawn above; -1: no room */
     atomic_int state, next;
     atomic_uint pixels, helped;
 } helper_t;
@@ -63,6 +76,22 @@ typedef struct {
     size_t mood;
     uint8_t phase, level;
     bool shown, pressed, asleep, woke, raised, stepped;
+    /* Her room, where the build carries one: the time of day as last read, and when; whether she was touched since the
+     * last step, and talked to at it. */
+    bool room, touched, talk_was;
+    /* A finger came down on the page since the last step (it was up before); the words of this talk, or the last, said
+     * good night; a talk shows. */
+    bool poked, down_was, goodnight, in_talk;
+    uint32_t clock_ms;
+    chr_scene_now_t clock;
+    /* The thing in her room a finger came down on (chr_spot_t; none on a control of the page), where and when; the
+     * holiday of the day last looked up. */
+    uint8_t spot;
+    int16_t spot_x, spot_y;
+    uint32_t spot_ms;
+    int32_t holiday_day;
+    const char *holiday;
+    chr_room_days_t days;       /* what the day brings to her room (holiday_day's) */
     helper_t helper;
     /* Counters for diagnostics: one writer (the UI task), plain stores. */
     atomic_uint frames, quiet, late, step_max_us, paint_max_us, pixels, paints, shared, paint_total_us,
@@ -73,17 +102,41 @@ typedef struct {
 static void count(atomic_uint *counter, unsigned value) { atomic_store_explicit(counter, value, memory_order_relaxed); }
 static unsigned get(const atomic_uint *counter) { return atomic_load_explicit(counter, memory_order_relaxed); }
 
+/* Pages she can stand on: as wide as high or wider. Whether the carried pack is
+ * baked for the page's height is for start() to tell (fits()). */
+enum { PAGE_LOWEST = 440, PAGE_HIGHEST = 720 };
+
 static int match(const xiaotai_display_desc_t *display)
 {
-    /* The sprites are baked for a landscape page about 600 pixels high. */
-    if (!display || display->pixel != XIAOTAI_PIXEL_RGB565 || display->width < 800 || display->height < 560 ||
-        display->height > 720 || display->width <= display->height || (display->flags & XIAOTAI_DISPLAY_SLOW_REFRESH))
+    if (!display || display->pixel != XIAOTAI_PIXEL_RGB565 || display->height < PAGE_LOWEST ||
+        display->height > PAGE_HIGHEST || display->width < display->height ||
+        (display->flags & XIAOTAI_DISPLAY_SLOW_REFRESH))
         return 0;
     return 80;
 }
 
+/* A pack is baked for a page about 40 pixels higher than she is: taller, her
+ * head is cut off; much shorter, she is lost on the page. */
+static bool fits(const struct chr_pack *pack, uint16_t page_height)
+{
+    return pack && pack->figure_height + 24U <= page_height && pack->figure_height * 10U >= page_height * 7U;
+}
+
+/* One part of the page: her room under her (and its desk in front, and what stands on it), or her alone. */
+static uint32_t paint_part(const chr_t *chr, const chr_target_t *part, unsigned painter, int16_t desk_y)
+{
+    if (desk_y < 0) return chr_paint(chr, part);
+    uint32_t pixels = chr_room_paint(part, painter);
+    if (part->y0 < desk_y) {
+        chr_target_t above = *part;
+        if (above.y1 >= desk_y) above.y1 = (int16_t)(desk_y - 1);
+        pixels += chr_paint(chr, &above);
+    }
+    return pixels + chr_paint_desk(chr, part);
+}
+
 /* Paints bands until none is left; returns how many this caller painted. */
-static unsigned paint_bands(helper_t *h, int16_t *scratch)
+static unsigned paint_bands(helper_t *h, int16_t *scratch, unsigned painter)
 {
     unsigned painted = 0;
     for (;;) {
@@ -94,7 +147,7 @@ static unsigned paint_bands(helper_t *h, int16_t *scratch)
         if (band + 1 < h->bands) part.y1 = (int16_t)(part.y0 + BAND_ROWS - 1);
         part.pixels = h->stage.pixels + (size_t)(band * BAND_ROWS) * h->stage.stride;
         part.scratch = scratch;
-        atomic_fetch_add(&h->pixels, chr_paint(h->chr, &part));
+        atomic_fetch_add(&h->pixels, paint_part(h->chr, &part, painter, h->desk_y));
         ++painted;
     }
 }
@@ -108,7 +161,7 @@ static void help(void *arg)
         /* A job the UI task has finished alone meanwhile is no longer posted. */
         int posted = JOB_POSTED;
         if (!atomic_compare_exchange_strong(&h->state, &posted, JOB_TAKEN)) continue;
-        atomic_fetch_add(&h->helped, paint_bands(h, h->scratch));
+        atomic_fetch_add(&h->helped, paint_bands(h, h->scratch, 1));
         xiaotai_signal_give(&h->done);
     }
     xiaotai_signal_give(&h->done);
@@ -129,10 +182,12 @@ static void helper_start(actor_t *a)
         xiaotai_signal_deinit(&h->wake);
         return;
     }
-    /* The core the UI task is not on; either, when the UI task may run on both. */
+    /* The core the UI task is not on; either, when the UI task may run on both. Its stack is in
+     * external RAM like the UI task's, which paints the same bands: internal RAM is kept for the
+     * radio and the flash driver. */
     const int ui = XIAOTAI_UI_TASK_CORE;
     const xiaotai_task_config_t config = {.name = "chr_paint", .entry = help, .arg = h, .stack_bytes = HELPER_STACK,
-        .stack = XIAOTAI_MEM_INTERNAL, .priority = XIAOTAI_UI_TASK_PRIORITY, .core = ui == 0 ? 1 : ui == 1 ? 0 : XIAOTAI_CORE_ANY};
+        .stack = XIAOTAI_MEM_BULK, .priority = XIAOTAI_UI_TASK_PRIORITY, .core = ui == 0 ? 1 : ui == 1 ? 0 : XIAOTAI_CORE_ANY};
     if (xiaotai_task_create(&config, &h->task) != XIAOTAI_OK) {
         xiaotai_signal_deinit(&h->wake);
         xiaotai_signal_deinit(&h->done);
@@ -191,9 +246,17 @@ static xiaotai_err_t start(const xiaotai_ui_host_t *host, void **state)
         release(a);
         return XIAOTAI_ERR_NO_MEM;
     }
-    if (!chr_init_from(a->chr, desc->width, desc->height, xiaotai_random(), pack)) {
+    if (!fits(pack, desc->height) || !chr_init_from(a->chr, desc->width, desc->height, xiaotai_random(), pack)) {
         release(a);
         return XIAOTAI_ERR_NOT_SUPPORTED;
+    }
+    /* In her room she sits at the desk, and her day is in scenes. */
+    if (chr_room_carried(desc->width, desc->height)) {
+        a->room = true;
+        chr_seat(a->chr, (int16_t)(desc->width / 2U), (int16_t)(SEAT_TOP + pack->figure_height));
+        a->clock_ms = (uint32_t)(xiaotai_time_us() / 1000) - CLOCK_MS;
+        a->clock = (chr_scene_now_t){.hour = -1, .minute = -1, .day = -1};
+        chr_scenes_start(a->chr, &a->clock);
     }
     helper_start(a);
     *state = a;
@@ -218,16 +281,18 @@ static bool paint(void *ctx, const xiaotai_ui_surface_t *target, int16_t widget_
     uint32_t pixels;
     helper_t *h = &a->helper;
     const int rows = stage.y1 - stage.y0 + 1;
+    const int16_t desk_y = a->room ? chr_room_desk_y() : (int16_t)-1;
     if (h->running && chr_director_share() && rows >= SHARE_ROWS &&
         (uint32_t)rows * target->width >= SHARE_PIXELS) {
         h->chr = a->chr;
         h->stage = stage;
+        h->desk_y = desk_y;
         h->bands = (rows + BAND_ROWS - 1) / BAND_ROWS;
         atomic_store(&h->next, 0);
         atomic_store(&h->pixels, 0U);
         atomic_store(&h->state, JOB_POSTED);
         xiaotai_signal_give(&h->wake);
-        (void)paint_bands(h, a->scratch);
+        (void)paint_bands(h, a->scratch, 0);
         /* The helper either never came (the job is withdrawn) or is in its last band. */
         int posted = JOB_POSTED;
         if (!atomic_compare_exchange_strong(&h->state, &posted, JOB_NONE)) {
@@ -237,7 +302,7 @@ static bool paint(void *ctx, const xiaotai_ui_surface_t *target, int16_t widget_
         pixels = atomic_load(&h->pixels);
         count(&a->shared, get(&a->shared) + 1U);
     } else {
-        pixels = chr_paint(a->chr, &stage);
+        pixels = paint_part(a->chr, &stage, 0, desk_y);
     }
     const unsigned spent = (unsigned)(xiaotai_time_us() - began);
     if (spent > get(&a->paint_max_us)) count(&a->paint_max_us, spent);
@@ -251,7 +316,7 @@ static bool paint(void *ctx, const xiaotai_ui_surface_t *target, int16_t widget_
 static void place(void *state, const xiaotai_theme_lcd_stage_t *stage)
 {
     actor_t *a = state;
-    if (a->raised == stage->raised) return;
+    if (a->room || a->raised == stage->raised) return;
     a->raised = stage->raised;
     chr_place(a->chr, stage->raised);
     if (a->widget) lv_obj_invalidate(a->widget);
@@ -274,8 +339,8 @@ static void *build(void *state, void *parent, const xiaotai_theme_lcd_stage_t *s
     }
     a->widget = widget;
     a->shown = false;
-    a->raised = stage->raised;
-    chr_place(a->chr, stage->raised);
+    a->raised = !a->room && stage->raised;
+    chr_place(a->chr, a->raised);
     return widget;
 }
 
@@ -293,6 +358,15 @@ static void set(void *state, const xiaotai_view_t *view, uint32_t now_ms)
     a->mood = chr_mood_find(view->emotion);
     a->phase = view->phase <= XIAOTAI_TALK_SPEAKING ? view->phase : XIAOTAI_TALK_IDLE;
     a->level = view->level;
+    /* In her room her own time is what she does when the page is quiet: the page's idle and drowsy faces (notes, a z
+     * over her head) are not hers there; late at night her hour makes her sleepy (chr_scene.h). */
+    if (a->room && a->phase == XIAOTAI_TALK_IDLE && (a->mood == chr_mood_find("ambient") || a->mood == chr_mood_find("sleepy")))
+        a->mood = CHR_MOOD_NEUTRAL;
+    /* What is said in a talk shows in its captions: good night (晚安), from either side, is for her day (chr_scene.h). */
+    const bool talk = a->phase != XIAOTAI_TALK_IDLE;
+    if (talk && !a->in_talk) a->goodnight = false;
+    a->in_talk = talk;
+    if (talk && view->text && strstr(view->text, "晚安")) a->goodnight = true;
 }
 
 static lv_indev_t *pointer_of(const lv_display_t *display)
@@ -302,7 +376,40 @@ static lv_indev_t *pointer_of(const lv_display_t *display)
     return NULL;
 }
 
-static void touch(actor_t *a)
+/* Under the finger is a control of the page (the button that calls, the arrows, her face that starts a talk): it is
+ * that control's tap, not the room's. */
+static bool on_control(const actor_t *a, lv_point_t point)
+{
+    lv_obj_t *screen = lv_obj_get_screen(a->widget);
+    lv_obj_t *hit = screen ? lv_indev_search_obj(screen, &point) : NULL;
+    if (!hit || hit == screen) return false;
+    for (lv_obj_t *o = a->widget; o; o = lv_obj_get_parent(o))
+        if (o == hit) return false;
+    return true;
+}
+
+/* A tap on a thing in her room (chr_scenes_tap()): what she does about it takes the place of the glance a tap beside
+ * her gives; one she does not answer is forgotten. */
+static void tap(actor_t *a, bool down, int16_t x, int16_t y, lv_point_t point, uint32_t now_ms)
+{
+    if (down && !a->down_was) {
+        a->spot = (uint8_t)(on_control(a, point) ? CHR_SPOT_NONE : chr_scenes_spot_at(x, y));
+        a->spot_x = x;
+        a->spot_y = y;
+        a->spot_ms = now_ms;
+    } else if (down && a->spot && (abs(x - a->spot_x) > TAP_SLIP || abs(y - a->spot_y) > TAP_SLIP)) {
+        a->spot = CHR_SPOT_NONE;
+    } else if (!down && a->down_was && a->spot) {
+        if (now_ms - a->spot_ms <= TAP_MS) {
+            const chr_tap_t answer = chr_scenes_tap((chr_spot_t)a->spot);
+            chr_pointer_drop(a->chr);
+            if (answer == CHR_TAP_GLANCE) chr_glance(a->chr, x, y);
+        }
+        a->spot = CHR_SPOT_NONE;
+    }
+}
+
+static void touch(actor_t *a, uint32_t now_ms)
 {
     lv_indev_t *indev = pointer_of(a->display);
     if (!indev) return;
@@ -311,13 +418,116 @@ static void touch(actor_t *a)
     lv_indev_get_point(indev, &point);
     lv_area_t area = {0, 0, 0, 0};
     lv_obj_get_coords(a->widget, &area);
-    const bool taken = chr_pointer(a->chr, down, (int16_t)(point.x - area.x1), (int16_t)(point.y - area.y1));
+    const int16_t x = (int16_t)(point.x - area.x1), y = (int16_t)(point.y - area.y1);
+    if (a->room) tap(a, down, x, y, point, now_ms);
+    const bool taken = chr_pointer(a->chr, down, x, y);
+    if (down && !a->down_was) a->poked = true;
+    a->down_was = down;
     if (!down) a->pressed = false;
     /* A press that the character took for itself: lift it from the control under the finger. */
     else if (taken && !a->pressed) {
         a->pressed = true;
+        a->touched = true;
         lv_indev_wait_release(indev);
     }
+}
+
+/* The time of day in her room: the bench's clock, or the device's once it is set. */
+static void read_clock(actor_t *a, uint32_t now_ms)
+{
+    int hour = -1, minute = -1;
+    if (now_ms - a->clock_ms < CLOCK_MS) return;
+    a->clock_ms = now_ms;
+    int32_t day = -1;
+    if (xiaotai_clock_synced()) {
+        const int64_t unix_ms = xiaotai_clock_unix_ms();
+        xiaotai_clock_fields_t fields;
+        if (xiaotai_clock_local(unix_ms, &fields) == XIAOTAI_OK) {
+            hour = fields.hour;
+            minute = fields.minute;
+            day = (int32_t)((unix_ms / 1000 + fields.utc_offset_s) / 86400);
+        }
+    }
+    (void)chr_director_fake_clock(now_ms, &hour, &minute);
+    (void)chr_director_fake_day(&day);
+    a->clock.hour = (int16_t)hour;
+    a->clock.minute = (int16_t)minute;
+    a->clock.day = day;
+}
+
+/* Her day in her room: what the bench asks for, the first meeting, the scene that plays. */
+static void live(actor_t *a, uint32_t now_ms, uint32_t gap)
+{
+    read_clock(a, now_ms);
+    chr_scene_now_t now = a->clock;
+    now.talk = a->phase != XIAOTAI_TALK_IDLE;
+    now.touched = a->touched;
+    now.pressed = a->poked;
+    now.goodnight = a->goodnight;
+    now.seen_day = chr_director_seen_day();
+    /* The days to remember: the day she met you (a meeting while the clock was not set is of the first day it is), the
+     * last card, the first talk; today's holiday. */
+    if (chr_director_met_day() == 0 && now.day > 0) chr_director_set_met(now.day);
+    const int met_ago = chr_director_take_met_ago();
+    if (met_ago > 0 && now.day >= 0) {
+        chr_director_set_met(now.day - met_ago + 1);
+        chr_director_set_card(-1);
+    }
+    if (chr_director_take_again()) chr_scenes_again();
+    now.met_day = chr_director_met_day();
+    now.card_day = chr_director_card_day();
+    now.first_talk = now.met_day >= 0 && chr_director_talked() == 0;
+    if (now.day != a->holiday_day) {
+        a->holiday_day = now.day;
+        a->holiday = chr_holiday(now.day);
+        chr_room_calendar(now.day, &a->days);
+    }
+    now.holiday = a->holiday;
+    /* What the room shows of the day (a change draws all of it again), and what she may say of it. */
+    chr_room_days(&a->days);
+    now.season = a->days.season;
+    now.moon = chr_room_moon(NULL, NULL);
+    now.big_moon = now.moon && a->days.big_moon;
+    now.snow = chr_room_snowing();
+    a->touched = a->poked = false;
+    if (a->woke) {
+        a->woke = false;
+        /* (The wake word's time is on the device's clock, as the sleep's.) */
+        const uint32_t heard = chr_director_wake_word_ms(), device_ms = (uint32_t)(xiaotai_time_us() / 1000);
+        chr_scenes_woken(a->woke_ms - a->slept_ms, heard && device_ms - heard < WORD_WAKES_MS, &now);
+    }
+    const unsigned asked = chr_director_take_scene();
+    if (asked == 0xFEU) chr_cue(a->chr, CHR_CUE_BYE, 0);
+    else if (asked == 0xFDU) chr_scenes_next();
+    else if (asked == 0xFCU) chr_scenes_peek();
+    else if (asked) chr_scenes_play((chr_scene_t)asked);
+    const int quiet = chr_director_take_quiet(), seen_ago = chr_director_take_seen_ago();
+    if (quiet >= 0) chr_scenes_quiet((uint32_t)quiet);
+    if (seen_ago >= 0 && now.day >= 0) {
+        chr_scenes_unseen();
+        chr_director_set_seen(now.day - seen_ago);
+        now.seen_day = now.day - seen_ago;
+    }
+    unsigned steps = 1;
+    const int light = chr_director_take_light(&steps);
+    if (light >= 0 && light < CHR_LIGHT_COUNT) chr_room_light(&chr_lights[light], steps, 1000U, true);
+    /* The first time she is on the screen of a device that is bound and online, she meets you. */
+    if (chr_director_met_day() == -1 && !chr_scenes_playing() && !now.talk && chr_director_bound_online())
+        chr_scenes_play(CHR_SCENE_MEET);
+    (void)chr_scenes_step(gap, &now);
+    if (chr_scenes_met()) {
+        chr_director_set_met(now.day >= 0 ? now.day : 0);
+        chr_director_set_talked(false);
+    }
+    const int32_t card = chr_scenes_card_day();
+    if (card >= 0) chr_director_set_card(card);
+    if (chr_scenes_talked()) chr_director_set_talked(true);
+    /* The day somebody was last with her is kept, once a day. */
+    const int32_t seen = chr_scenes_seen_day();
+    if (seen >= 0 && seen != chr_director_seen_day() && chr_director_seen_day() != -2) chr_director_set_seen(seen);
+    /* Late at night the screen goes dark a minute after a talk (chr_scenes_sooner()): from the talk's end. */
+    if (a->talk_was && !now.talk && now.hour >= 0 && chr_time_late(now.hour)) xiaotai_ui_activity();
+    a->talk_was = now.talk;
 }
 
 /* For the bench, which shows a speaking face without a talk: something like speech, with pauses. */
@@ -356,6 +566,7 @@ static uint32_t tick(void *state, uint32_t now_ms, bool shown)
     chr_mark_ms = (uint32_t)(began / 1000);
 #endif
     if (passed) chr_pass(a->chr, passed);
+    if (passed && a->room) chr_scenes_pass(passed);
     a->shown = true;
     a->last_ms = now_ms;
 
@@ -391,7 +602,8 @@ static uint32_t tick(void *state, uint32_t now_ms, bool shown)
     if (away) chr_return(a->chr, a->raised && !bench);
     int32_t value = 0;
     const uint32_t cues = chr_director_take_cues(&value, now_ms);
-    if (a->woke) {
+    if (a->room) live(a, now_ms, gap);
+    else if (a->woke) {
         /* She stretches when the screen comes on for her page, not some time later, and not if there is
          * something to react to (below). */
         a->woke = false;
@@ -400,13 +612,25 @@ static uint32_t tick(void *state, uint32_t now_ms, bool shown)
     }
     for (unsigned cue = 1; cues && cue < CHR_CUE_COUNT; ++cue)
         if (cues & 1U << cue) chr_cue(a->chr, (chr_cue_t)cue, cue == CHR_CUE_VOLUME ? value : 0);
-    touch(a);
+    touch(a, now_ms);
 
     chr_rect_t damage[CHR_DAMAGE_MAX];
     const size_t rects = chr_step(a->chr, gap, damage);
-    touch(a);   /* what the step took is hers at once, before the finger has gone far enough to turn the page */
+    touch(a, now_ms);   /* what the step took is hers at once, before the finger has gone far enough to turn the page */
+    /* A step of the room's light is all of the page again (taken while she keeps still, mostly). */
+    if (a->room && chr_room_step(gap, rects == 0)) lv_obj_invalidate(a->widget);
     lv_area_t origin = {0, 0, 0, 0};
     lv_obj_get_coords(a->widget, &origin);
+    /* The snow outside her window. */
+    if (a->room) {
+        chr_rect_t flakes[SNOW_RECTS];
+        const size_t falling = chr_room_snow(gap, flakes, SNOW_RECTS);
+        for (size_t i = 0; i < falling; ++i) {
+            const lv_area_t area = {origin.x1 + flakes[i].x, origin.y1 + flakes[i].y, origin.x1 + flakes[i].x + flakes[i].width - 1,
+                                    origin.y1 + flakes[i].y + flakes[i].height - 1};
+            lv_obj_invalidate_area(a->widget, &area);
+        }
+    }
     for (size_t i = 0; i < rects; ++i) {
         const lv_area_t area = {origin.x1 + damage[i].x, origin.y1 + damage[i].y,
                                 origin.x1 + damage[i].x + damage[i].width - 1, origin.y1 + damage[i].y + damage[i].height - 1};
@@ -437,8 +661,8 @@ static void sleep_changed(void *state, bool asleep)
     actor_t *a = state;
     const uint32_t now = (uint32_t)(xiaotai_time_us() / 1000);
     if (asleep && !a->asleep) a->slept_ms = now;
-    /* Woken after a real sleep: tick() has her stretch. */
-    if (!asleep && a->asleep && now - a->slept_ms > DOZE_MS) {
+    /* Woken after a real sleep: tick() has her stretch (in her room, wake as the hour says: live()). */
+    if (!asleep && a->asleep && (a->room || now - a->slept_ms > DOZE_MS)) {
         a->woke = true;
         a->woke_ms = now;
     }
@@ -479,7 +703,27 @@ static void report(void *state, char *line, size_t capacity)
     chr_pack_carried_report(line + used, capacity - used);
 }
 
+/* Her room is the page's ground, and the scenes of her day speak and choose how the screen goes dark. */
+static bool scenery(void *state) { return ((const actor_t *)state)->room; }
+
+static void lines(void *state, const char **words, const char **hint)
+{
+    *words = *hint = NULL;
+    if (((const actor_t *)state)->room) chr_scenes_lines(words, hint);
+}
+
+static uint32_t farewell(void *state, bool begins, uint32_t *fade_ms)
+{
+    if (!((const actor_t *)state)->room) return 0;
+    if (begins) return chr_scenes_farewell(fade_ms);
+    chr_scenes_stay();
+    return 0;
+}
+
+static uint32_t sleep_sooner(void *state) { return ((const actor_t *)state)->room ? chr_scenes_sooner() : 0U; }
+
 const xiaotai_theme_lcd_actor_t xiaotai_theme_character_actor = {
     .name = "character", .match = match, .start = start, .stop = stop, .build = build, .place = place,
     .detach = detach, .set = set, .tick = tick, .sleep = sleep_changed, .hit = hit, .report = report,
+    .scenery = scenery, .lines = lines, .farewell = farewell, .sleep_sooner = sleep_sooner,
 };

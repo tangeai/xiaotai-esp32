@@ -15,10 +15,14 @@
  * the kit uses it on the displays it matches. Products that do not select it
  * are built without it and keep the kit's face.
  *
- * Match: landscape RGB565 displays at least 800 pixels wide and 560 to 720
- * pixels high (the sprites are baked for a page about 600 pixels high;
- * tools/character/bake.py bakes another size). The manifest asks for external
- * RAM: the pictures of the base figure and the places for her poses live there.
+ * Match: RGB565 displays 440 to 720 pixels high and at least as wide as high.
+ * She starts only where the pack the firmware carries is baked for the page
+ * (she is about 40 pixels shorter than it; Kconfig THEME_CHARACTER_PAGE picks
+ * assets/character.pack for pages about 600 high or character-480.pack for
+ * 480, tools/character/bake.py --height bakes others); elsewhere the theme
+ * keeps its own face. Themes that host her: the kit's (on HOME and TALK) and
+ * theme_compact (in place of its orb). The manifest asks for external RAM:
+ * the pictures of the base figure and the places for her poses live there.
  *
  * Inputs
  * - the view (xiaotai/view.h): emotion (every name the kit accepts), phase and

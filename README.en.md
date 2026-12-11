@@ -37,7 +37,7 @@ The on-device interface, the voice prompts and the documentation are in Chinese.
 
 ## Supported boards
 
-The five touch-screen boards other than the C6 AMOLED support AI chat, device intercom, WeChat calls, group talk, alarms and door entry; they differ in screen, live view and a few extra features. The Waveshare ESP32-C6 AMOLED is a small 1.8" portrait board without external RAM; it has AI chat, device intercom, WeChat calls, group talk and live view (audio). The Xmini C3 is a small board with a monochrome screen and one button; it has AI chat, device intercom, WeChat calls and group talk. Full comparison: [what each board can do](docs/开发板/README.md#每块板能做什么).
+The five touch-screen boards other than the C6 AMOLED and ESP-Mosaico support AI chat, device intercom, WeChat calls, group talk, alarms and door entry; they differ in screen, live view and a few extra features. The Waveshare ESP32-C6 AMOLED is a small 1.8" portrait board without external RAM; it has AI chat, device intercom, WeChat calls, group talk and live view (audio). Espressif's ESP-Mosaico is a modular board with a 480×480 square screen; it has AI chat, device intercom, WeChat calls, group talk, live view (audio) and sound recognition, and installs from the board's own Vibe Mode by entering a code. The Xmini C3 is a small board with a monochrome screen and one button; it has AI chat, device intercom, WeChat calls and group talk. Full comparison: [what each board can do](docs/开发板/README.md#每块板能做什么).
 
 | Board | Chip | Screen | Live view | Also has |
 | --- | --- | --- | --- | --- |
@@ -47,6 +47,7 @@ The five touch-screen boards other than the C6 AMOLED support AI chat, device in
 | [WT99P461-S1](docs/开发板/WT99P461-S1.md) | ESP32-P4 + C61 | 1024×600 touch | Video and audio | Video calls, AI vision, sound recognition |
 | [GUITION JC1060F570C](docs/开发板/GUITION-JC1060F570C.md) | ESP32-S31 | 7" 1024×600 touch | Audio | On-screen character, sound recognition |
 | [Waveshare ESP32-C6 AMOLED 1.8"](docs/开发板/微雪-C6-AMOLED-1.8寸.md) | ESP32-C6 | 368×448 AMOLED touch, portrait | Audio | Compact UI; AI chat and calls without external RAM; no wake word, chat starts from the round button on the home screen |
+| [Espressif ESP-Mosaico](docs/开发板/乐鑫-ESP-Mosaico.md) | ESP32-S31 | 480×480 AMOLED touch | Audio | On-screen character, sound recognition; install from Vibe Mode with code `200373`, no computer needed |
 | [Xmini C3](docs/开发板/Xmini-C3.md) | ESP32-C3 | 128×64 mono, one button | Audio | Doorbell mode |
 
 Each board needs the firmware built for its exact model: boards with the same chip differ in screen, audio codec and wiring. If your board is not listed, check whether the [other firmware repository](#related-repositories) supports it, or port XiaoTai yourself with [the new-board guide](docs/新板接入.md).

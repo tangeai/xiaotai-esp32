@@ -19,9 +19,11 @@ void platform_lock(void) { (void)xiaotai_mutex_lock(&platform.lock, XIAOTAI_WAIT
 void platform_unlock(void) { xiaotai_mutex_unlock(&platform.lock); }
 void platform_wake(void) { if (atomic_load(&platform.running)) xiaotai_signal_give(&platform.wake); }
 
-static bool model_valid(const char *name)
+/* Profile text sent verbatim: printable ASCII other than the two characters
+ * JSON would escape. */
+static bool text_valid(const char *name, size_t max)
 {
-    if (!name || !*name || strlen(name) > 63U) return false;
+    if (!name || !*name || strnlen(name, max + 1U) > max) return false;
     for (; *name; ++name) {
         if ((unsigned char)*name < 0x20 || (unsigned char)*name > 0x7e || *name == '"' || *name == '\\') return false;
     }
@@ -38,7 +40,9 @@ xiaotai_err_t xiaotai_platform_configure(const xiaotai_platform_config_t *config
     char url[XIAOTAI_PLATFORM_URL_MAX];
     if ((config->discovery_url && platform_url_http(config->discovery_url, false, url, sizeof(url)) != XIAOTAI_OK) ||
         ((config->chip_model || config->board_model) &&
-         (!model_valid(config->chip_model) || !model_valid(config->board_model))) ||
+         (!text_valid(config->chip_model, 63U) || !text_valid(config->board_model, 63U))) ||
+        (config->hw_rev && !text_valid(config->hw_rev, 32U)) ||
+        (config->firmware_family && !text_valid(config->firmware_family, 128U)) ||
         config->time_server_count > XIAOTAI_CLOCK_SERVERS_MAX ||
         (config->time_server_count && !config->time_servers) ||
         (config->reserve_unbind_signal_slot && config->signal_slots == 1U) ||

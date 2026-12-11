@@ -603,6 +603,13 @@ bool chr_blit_bounds(const chr_pack_t *pack, chr_blit_t *b)
     return true;
 }
 
+const uint16_t *chr_tint;
+
+static uint16_t tinted(const uint16_t *tint, uint16_t c)
+{
+    return (uint16_t)(tint[c >> 11] | tint[32U + (c >> 5 & 63U)] | tint[96U + (c & 31U)]);
+}
+
 static uint16_t washed(uint16_t colour, uint32_t grey)
 {
     if (!grey) return colour;
@@ -650,6 +657,7 @@ static bool row_of(const source_t *s, int row, const uint8_t **p, const uint8_t 
 static uint32_t blit_row(const chr_target_t *t, const chr_blit_t *b, const source_t *s, int x, int row, int y, bool plain)
 {
     const uint8_t *p, *end, *const palette = s->palette;
+    const uint16_t *const tint = chr_tint;
     int from, to;
     if (!row_of(s, row, &p, &end, &from, &to)) return 0;
     uint32_t written = 0;
@@ -668,7 +676,13 @@ static uint32_t blit_row(const chr_target_t *t, const chr_blit_t *b, const sourc
             const int left = x < t->x0 ? t->x0 : x, right = x + count - 1 > t->x1 ? t->x1 : x + count - 1;
             if (right >= left) {
                 uint8_t *out = t->pixels + (size_t)(y - t->y0) * t->stride + 2 * (left - t->x0);
-                if (!palette) memcpy(out, p + 2 * (left - x), 2U * (size_t)(right - left + 1));
+                if (tint) {
+                    /* Her colours as the room's light makes them. */
+                    for (int i = 0; i <= right - left; ++i, out += 2) {
+                        const uint16_t colour = tinted(tint, read16(palette ? palette + 2U * p[left - x + i] : p + 2 * (left - x + i)));
+                        memcpy(out, &colour, 2);
+                    }
+                } else if (!palette) memcpy(out, p + 2 * (left - x), 2U * (size_t)(right - left + 1));
                 else {
                     const uint8_t *in = p + (left - x);
                     for (int i = 0; i <= right - left; ++i, out += 2) {
@@ -687,7 +701,8 @@ static uint32_t blit_row(const chr_target_t *t, const chr_blit_t *b, const sourc
                 const uint8_t *source = p + step * i;
                 const uint32_t alpha = (solid ? 32U : source[0]) * b->alpha / 32U;
                 const uint8_t *pixel = source + (solid ? 0 : 1);
-                const uint16_t colour = washed(read16(palette ? palette + 2U * pixel[0] : pixel), b->grey);
+                uint16_t colour = washed(read16(palette ? palette + 2U * pixel[0] : pixel), b->grey);
+                if (tint) colour = tinted(tint, colour);
                 blend(t->pixels + (size_t)(py - t->y0) * t->stride + 2 * (px - t->x0), colour, alpha, t->swap);
                 ++written;
             }
@@ -760,6 +775,10 @@ static void unpack_row(const source_t *s, int row, int width, uint16_t *colour, 
         p += step * count;
         x += count;
     }
+    const uint16_t *const tint = chr_tint;
+    if (tint)
+        for (int i = 0; i < width; ++i)
+            if (alpha[i]) colour[i] = tinted(tint, colour[i]);
 }
 
 /* A sprite that grows about its pin. Every stage pixel takes the picture's pixel that the growth

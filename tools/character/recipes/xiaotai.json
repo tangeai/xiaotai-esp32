@@ -66,14 +66,14 @@
     "serious": "parts/brows/serious.png"
   },
   "poses": {
-    "wave": {"file": "norm/s3.png", "face": {"eyes": "gen5/faces5b/smile_soft.png"}},
+    "wave": {"file": "norm/wave2_a.png"},
     "cheer": {"file": "norm/s5.png"},
     "think": {"file": "norm/think2.png"},
     "shy": {"file": "norm/shy.png"},
     "sulk": {"file": "norm/sulk.png"},
     "stretch": {"file": "norm/stretch.png"},
     "sleep": {"file": "norm/sleep.png"},
-    "highfive": {"file": "norm/s3.png"},
+    "highfive": {"file": "norm/wave2_a.png"},
     "laugh": {"file": "norm/laugh_lady.png"},
     "nod": {"file": "norm/nod.png"},
     "tilt": {"file": "norm/tilt_l.png"},
@@ -84,10 +84,15 @@
   "clips": {
     "dance": {
       "loop": [["norm/s1.png", 625], ["norm/s2.png", 625], ["norm/s1.png", 625], ["norm/s2.png", 625], ["norm/s4.png", 625],
-        ["norm/s5.png", 625], ["norm/s3.png", 625], ["norm/s8.png", 625], ["norm/s1.png", 625], ["norm/s2.png", 625],
-        ["norm/s1.png", 625], ["norm/s2.png", 625], ["norm/s6.png", 625], ["norm/s7.png", 625], ["norm/s4.png", 625],
+        ["norm/s5.png", 625], ["norm/wave2_a.png", 625], ["norm/s8.png", 625], ["norm/s1.png", 625], ["norm/s2.png", 625],
+        ["norm/s1.png", 625], ["norm/s2.png", 625], ["norm/tuck_hair.png", 625], ["norm/s7.png", 625], ["norm/s4.png", 625],
         ["norm/s5.png", 625]],
       "style": "pop"
+    },
+    "wave": {
+      "enter": [["norm/wave2_mid.png", 160]],
+      "loop": [["@pose", 300], ["norm/wave2_b.png", 300, "@pose"]],
+      "leave": [["norm/wave2_mid.png", 160]]
     },
     "nod": {
       "enter": [["norm/nod_mid.png", 90], ["@pose", 260], ["norm/nod_mid.png", 90], ["@base", 220], ["norm/nod_mid.png", 90],

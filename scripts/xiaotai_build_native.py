@@ -15,6 +15,7 @@ import time
 
 import elf_static_memory
 import image_trailer
+import launcher_package
 import sdk_selection
 import xiaotai_build as common
 from idf_environment import verify as verify_idf
@@ -539,6 +540,11 @@ def build(args, product, package, contract, info, root=common.ROOT):
             # Data a unit carries behind the image, in the same file.
             info["image_trailer"] = json.loads(trailer.read_text(encoding="utf-8"))
             image_trailer.verify((out / app_name).read_bytes(), info["image_trailer"])
+        board_manifest = json.loads((board_dir / "board.json").read_text(encoding="utf-8"))
+        if "launcher" in board_manifest:
+            # The board's own system firmware installs XiaoTai: its install package, and
+            # the images a developer writes, without the bootloader (scripts/launcher_package.py).
+            info["launcher"] = launcher_package.build(out, name, info["flash_layout"], board_manifest["launcher"])
         info["artifacts"] = {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                              for path in sorted(out.glob("*")) if path.suffix in {".bin", ".elf", ".map"}}
         paths = common.build_input_paths(out)
@@ -554,7 +560,8 @@ def build(args, product, package, contract, info, root=common.ROOT):
             paths.add(package["defaults"])
         paths.update(root / "scripts" / file for file in (
             "build.py", "xiaotai_build.py", "xiaotai_build_native.py", "sdk_selection.py",
-            "idf_environment.py", "flash_layout.py", "elf_static_memory.py", "image_trailer.py"))
+            "idf_environment.py", "flash_layout.py", "elf_static_memory.py", "image_trailer.py",
+            "launcher_package.py"))
         paths.update(generated.iterdir())
         paths.update(out / name for name in ("build.ninja", "compile_commands.json", "CMakeCache.txt",
                                             "config/sdkconfig.h", "toolchain/cflags"))

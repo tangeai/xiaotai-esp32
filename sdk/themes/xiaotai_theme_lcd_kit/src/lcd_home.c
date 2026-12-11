@@ -12,6 +12,17 @@ enum { COLUMNS_MAX = 4, BAR_Y = 3, BAR_H = 28, FOOT_GAP = 6, FOOT_BOTTOM = 8, MA
 
 static bool named(const char *key, const char *name) { return key && !strcmp(key, name); }
 
+/* Over an actor's scenery (a room, lcd_face_live_scenery) the page has no ground of its own: what stands on
+ * it gets a dark one, and the hint under her own words is warm. */
+enum { SCENERY_HINT = 0xfff0d2 };
+static void scenery_ground(const lcd_layer_t *out, lv_obj_t *obj, lv_opa_t opacity)
+{
+    if (!out->scenery) return;
+    lv_obj_set_style_bg_color(obj, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(obj, opacity, 0);
+    lv_obj_set_style_radius(obj, LV_RADIUS_CIRCLE, 0);
+}
+
 static bool action_visible(const xiaotai_view_action_t *action)
 {
     return !(action->state & XIAOTAI_STATE_HIDDEN);
@@ -116,6 +127,7 @@ void lcd_home_build(lcd_state_t *s, lcd_layer_t *out, const xiaotai_view_t *view
     } else {
         if (s->emotion) out->face = lcd_face_live_build(s, out->root, view);
         else face_placeholder(s, out, view);
+        out->scenery = out->face && lcd_face_live_scenery(s);
         /* It may reach under the words above it, never over them. */
         if (out->face && !lcd_face_live_acted(s)) lv_obj_move_to_index(out->face, 0);
         if (s->variant && (s->variant->features & XIAOTAI_THEME_LCD_HOME_CLOCK) && view->kind == XIAOTAI_VIEW_HOME)
@@ -130,6 +142,11 @@ void lcd_home_build(lcd_state_t *s, lcd_layer_t *out, const xiaotai_view_t *view
     lv_obj_set_width(out->body, lcd_scale(&s->layout, (lcd_box_t){0, 0, 288, 0}).width);
     lv_label_set_long_mode(out->body, LV_LABEL_LONG_WRAP);
     lv_obj_align(out->body, LV_ALIGN_BOTTOM_MID, 0, 0);
+    if (out->scenery) {
+        /* What she asks of whoever is there, on the line under her own words. */
+        out->hint = line(s, out->words, SCENERY_HINT);
+        center_line(out->hint);
+    }
     for (uint16_t i = 0; i < XIAOTAI_VIEW_ACTIONS_MAX; ++i)
         lcd_bind(&out->action[i], s, out->root, layer, XIAOTAI_UI_ELEMENT_ACTION, i);
     for (uint16_t i = 0; i < XIAOTAI_VIEW_INDICATORS_MAX; ++i)
@@ -335,9 +352,20 @@ static void top_bar(lcd_state_t *s, lcd_layer_t *out, const xiaotai_view_t *view
     if (out->clock && view->kind == XIAOTAI_VIEW_HOME) {
         lv_point_t time;
         lv_text_get_size(&time, "00:00", s->m.text, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        right -= time.x + gap;
-        lcd_place(out->clock, (lcd_box_t){right, y, time.x, h});
-        lv_obj_set_style_text_align(out->clock, LV_TEXT_ALIGN_RIGHT, 0);
+        if (out->scenery) {
+            /* Over the room the time is in a dark pill: the wall behind it is light at dusk. */
+            const int32_t side = lcd_dp(s, 12), above = lcd_dp(s, 4);
+            right -= time.x + 2 * side + gap;
+            lcd_place(out->clock, (lcd_box_t){right, y - above, time.x + 2 * side, h + 2 * above});
+            lv_obj_set_style_pad_top(out->clock, above, 0);
+            lv_obj_set_style_text_color(out->clock, lv_color_hex(LCD_TEXT), 0);
+            lv_obj_set_style_text_align(out->clock, LV_TEXT_ALIGN_CENTER, 0);
+            scenery_ground(out, out->clock, LV_OPA_40);
+        } else {
+            right -= time.x + gap;
+            lcd_place(out->clock, (lcd_box_t){right, y, time.x, h});
+            lv_obj_set_style_text_align(out->clock, LV_TEXT_ALIGN_RIGHT, 0);
+        }
     }
     const int32_t room = right - gap - x;
     const int32_t title = size.x < room ? size.x : room;
@@ -446,11 +474,13 @@ static void home_controls(lcd_state_t *s, lcd_layer_t *out, const xiaotai_view_t
             box = (lcd_box_t){box.x + box.width - round, box.y + box.height - round, round, round};
             if (out->desk) box = desk;
             phone_key(control, box, usable);
+            scenery_ground(out, control->obj, LV_OPA_40);
         } else if (special) {
             const bool pager = named(a->icon, XIAOTAI_ICON_PREVIOUS) || named(a->icon, XIAOTAI_ICON_NEXT);
             menu |= named(a->icon, XIAOTAI_ICON_MENU);
             lcd_control_update(control, lcd_scale(&s->layout, box), NULL, symbol, true, usable, LCD_TONE_QUIET);
-            if (pager) lv_obj_set_style_text_color(control->icon, lv_color_hex(LCD_FAINT), 0);
+            if (pager) lv_obj_set_style_text_color(control->icon, lv_color_hex(out->scenery ? LCD_TEXT : LCD_FAINT), 0);
+            if (pager) scenery_ground(out, control->obj, LV_OPA_40);
             lv_obj_set_ext_click_area(control->obj, named(a->icon, XIAOTAI_ICON_MENU) ? lcd_dp(s, 14) : 0);
         } else if ((has_label(a) || symbol) && talk_over_face(view)) {
             bar[bars++] = i;   /* placed once the indicators have theirs */
@@ -497,6 +527,66 @@ static void update_clock(lcd_layer_t *out, const xiaotai_ui_clock_t *clock)
     lcd_text(out->date, date);
 }
 
+/* Where the caption stands on the page, and what it stands on. */
+static void caption_ground(lcd_state_t *s, lcd_layer_t *out, bool words)
+{
+    const lcd_box_t box = out->caption_at;
+    const int32_t edge = (int32_t)s->layout.height - (box.y + box.height);
+    if (out->scenery) {
+        /* Over a room: no box, the page darkens from above the words down to its edge, and the desk
+         * shows through. */
+        const int32_t above = 2 * lcd_line_height(s);
+        lv_obj_set_style_bg_color(out->caption_panel, lv_color_black(), 0);
+        lv_obj_set_style_bg_grad_color(out->caption_panel, lv_color_black(), 0);
+        lv_obj_set_style_bg_grad_dir(out->caption_panel, LV_GRAD_DIR_VER, 0);
+        lv_obj_set_style_bg_main_opa(out->caption_panel, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_bg_grad_opa(out->caption_panel, LV_OPA_50, 0);
+        lv_obj_set_style_bg_opa(out->caption_panel, words ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        lv_obj_set_style_radius(out->caption_panel, 0, 0);
+        lv_obj_set_style_pad_top(out->caption_panel, above, 0);
+        lv_obj_set_style_pad_bottom(out->caption_panel, edge, 0);
+        lcd_place(out->caption_panel, (lcd_box_t){0, box.y - above, s->layout.width, above + box.height + edge});
+        lcd_place(out->words, (lcd_box_t){box.x, 0, box.width, box.height});
+        return;
+    }
+    /* A figure that an actor draws stands where the caption is, and may be as light as the
+     * words: they get a ground of their own, for as long as there are any. */
+    const bool over = out->face && lcd_face_live_acted(s) && words;
+    lv_obj_set_style_bg_color(out->caption_panel, lv_color_hex(LCD_BACKGROUND), 0);
+    lv_obj_set_style_bg_opa(out->caption_panel, over ? LV_OPA_80 : LV_OPA_TRANSP, 0);
+    lv_obj_set_style_radius(out->caption_panel, over ? lcd_dp(s, LCD_RADIUS) : 0, 0);
+    /* Down past the edge of the display, so that nothing of her shows below the words. */
+    const int32_t below = over ? edge + lcd_dp(s, LCD_RADIUS) : 0;
+    lv_obj_set_style_pad_bottom(out->caption_panel, below, 0);
+    lcd_place(out->caption_panel, (lcd_box_t){box.x, box.y, box.width, box.height + below});
+    lcd_place(out->words, (lcd_box_t){0, 0, box.width, box.height});
+}
+
+void lcd_home_lines(lcd_state_t *s, lcd_layer_t *out)
+{
+    if (!out->home || !out->scenery || !out->caption_panel || out->view_said) return;
+    const char *words, *hint;
+    lcd_face_live_lines(s, &words, &hint);
+    if (words == out->own_words && hint == out->own_hint) return;
+    out->own_words = words;
+    out->own_hint = hint;
+    out->speaker = UINT8_MAX;   /* the view's words set their colour again */
+    const lcd_box_t box = out->caption_at;
+    const bool asks = hint && hint[0], own = (words && words[0]) || asks;
+    /* Her words in place of the page's hint, which comes back when they are over. */
+    lv_obj_set_style_text_color(out->body, lv_color_hex(own ? LCD_TEXT : LCD_MUTED), 0);
+    lv_obj_set_style_text_align(out->body, LV_TEXT_ALIGN_CENTER, 0);
+    lcd_prose(s, out->body, own ? (words ? words : "") : out->view_hint, box.width);
+    /* With a hint the words take the upper of the two lines. */
+    lv_obj_align(out->body, asks ? LV_ALIGN_TOP_MID : LV_ALIGN_BOTTOM_MID, 0, 0);
+    if (out->hint) {
+        lcd_text(out->hint, asks ? hint : "");
+        lv_obj_set_width(out->hint, box.width);
+        lv_obj_align(out->hint, LV_ALIGN_BOTTOM_MID, 0, 0);
+    }
+    caption_ground(s, out, own || out->view_words);
+}
+
 void lcd_home_update(lcd_state_t *s, lcd_layer_t *out, const xiaotai_ui_layer_t *layer,
                      const xiaotai_ui_scene_t *scene)
 {
@@ -516,8 +606,7 @@ void lcd_home_update(lcd_state_t *s, lcd_layer_t *out, const xiaotai_ui_layer_t 
         home_controls(s, out, view);
     if (layer->changed & (XIAOTAI_CHANGED_IDENTITY | XIAOTAI_CHANGED_ACTIONS | XIAOTAI_CHANGED_TEXT)) {
         const lcd_box_t box = caption_box(s, view);
-        lcd_place(out->caption_panel, box);
-        lcd_place(out->words, (lcd_box_t){0, 0, box.width, box.height});
+        out->caption_at = box;
         lv_obj_set_width(out->body, box.width);
         if (out->speaker != view->speaker) {
             out->speaker = view->speaker;
@@ -537,17 +626,17 @@ void lcd_home_update(lcd_state_t *s, lcd_layer_t *out, const xiaotai_ui_layer_t 
             lcd_prose(s, out->body, view->text, box.width);
             lv_obj_align(out->body, LV_ALIGN_BOTTOM_MID, 0, 0);
         }
-        /* A figure that an actor draws stands where the caption is, and may be as light as the
-         * words: they get a ground of their own, for as long as there are any. */
         const char *words = lv_label_get_text(out->body);
-        const bool over = out->face && lcd_face_live_acted(s) && words && words[0];
-        lv_obj_set_style_bg_color(out->caption_panel, lv_color_hex(LCD_BACKGROUND), 0);
-        lv_obj_set_style_bg_opa(out->caption_panel, over ? LV_OPA_80 : LV_OPA_TRANSP, 0);
-        lv_obj_set_style_radius(out->caption_panel, over ? lcd_dp(s, LCD_RADIUS) : 0, 0);
-        /* Down past the edge of the display, so that nothing of her shows below the words. */
-        const int32_t below = over ? (int32_t)s->layout.height - (box.y + box.height) + lcd_dp(s, LCD_RADIUS) : 0;
-        lv_obj_set_style_pad_bottom(out->caption_panel, below, 0);
-        lcd_place(out->caption_panel, (lcd_box_t){box.x, box.y, box.width, box.height + below});
+        out->view_words = words && words[0];
+        /* A hint gives way to her words (a hint too long to keep does not); what is said does not. */
+        const size_t hint_bytes = view->speaker == XIAOTAI_SPEAKER_NONE && view->text ? strlen(view->text) : 0U;
+        out->view_said = out->view_words && (view->speaker != XIAOTAI_SPEAKER_NONE || hint_bytes >= sizeof(out->view_hint));
+        if (out->view_said || !out->view_words) out->view_hint[0] = 0;
+        else memcpy(out->view_hint, view->text, hint_bytes + 1U);
+        /* The view's words, or none, take the place of hers. */
+        out->own_words = out->own_hint = NULL;
+        if (out->hint) lcd_text(out->hint, "");
+        caption_ground(s, out, out->view_words);
     }
     if (out->desk) {
         lcd_visible(out->caption_panel, false);

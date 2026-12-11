@@ -19,7 +19,7 @@
     {"command": "AT+UI", "verb": "TAP", "usage": "<x> <y>", "access": "action"},
     {"command": "AT+UI", "verb": "SWIPE", "usage": "<x> <y> <x2> <y2> <ms>", "access": "action"},
     {"command": "AT+UI", "verb": "POINTER", "usage": "<x> <y> <0|1>", "access": "action"},
-    {"command": "AT+SCREEN", "usage": "[<display>]", "access": "read",
+    {"command": "AT+SCREEN", "usage": "[<display> [HALF | <x> <y> <width> <height>]]", "access": "read",
      "option": "XIAOTAI_UI_CAPTURE", "symbol": "xiaotai_ui_at_screen_"}
   ]
 }

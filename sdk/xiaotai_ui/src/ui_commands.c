@@ -259,19 +259,30 @@ static xiaotai_err_t pointer_verb(int argc, const char *const *argv, const xiaot
 }
 
 #if XIAOTAI_UI_CAPTURE
+/* One screenshot asked for: of which display, and of what of it (part false: all of it, as drawn). */
+typedef struct {
+    uint8_t display;
+    bool part;
+    xiaotai_ui_capture_area_t area;
+} screen_ask_t;
+static screen_ask_t screen_ask;
+
 static bool xiaotai_ui_at_screen_next(void *ctx, const xiaotai_reply_t *reply)
 {
-    const uint8_t display = (uint8_t)(uintptr_t)ctx;
+    const screen_ask_t *ask = ctx;
     xiaotai_ui_capture_t frame;
     char view[32];
-    xiaotai_err_t err = ui_capture_named(display, &frame, view, DIAG_WAIT_MS);
+    xiaotai_err_t err = ui_capture_named(ask->display, ask->part ? &ask->area : NULL, &frame, view, DIAG_WAIT_MS);
     if (err == XIAOTAI_OK) {
         char header[XIAOTAI_AT_BLOB_HEADER_MAX + 1U], word[3U * sizeof(view) + 1U];
         const char *format = frame.pixel == XIAOTAI_PIXEL_MONO1_VLSB ? "MONO1_VLSB" :
                              frame.pixel == XIAOTAI_PIXEL_MONO1 ? "MONO1" : "RGB565LE";
         token(word, sizeof(word), view);
-        (void)snprintf(header, sizeof(header), "format=%s width=%u height=%u view=%s", format,
-                       frame.width, frame.height, word);
+        int n = snprintf(header, sizeof(header), "format=%s width=%u height=%u view=%s", format,
+                         frame.width, frame.height, word);
+        if (ask->part && n > 0 && (size_t)n < sizeof(header))
+            (void)snprintf(header + n, sizeof(header) - (size_t)n, " x=%u y=%u step=%u", ask->area.x, ask->area.y,
+                           ask->area.step);
         err = xiaotai_at_blob_write(reply, "SCREEN", header, frame.pixels, frame.size);
     }
     xiaotai_ui_capture_free(&frame);
@@ -279,12 +290,33 @@ static bool xiaotai_ui_at_screen_next(void *ctx, const xiaotai_reply_t *reply)
     return false;
 }
 
+/* AT+SCREEN [<display> [HALF | <x> <y> <width> <height>]]: all of it, all of it at half size, or a part at full size.
+ * The last two hold far less memory than a whole frame. */
 static xiaotai_err_t xiaotai_ui_at_screen_run(int argc, const char *const *argv, const xiaotai_reply_t *reply)
 {
-    uint32_t display = 0;
+    uint32_t display = 0, v[4];
+    if (argc == 3 || argc == 4) return XIAOTAI_ERR_INVALID_ARG;
     if (argc && !xiaotai_at_parse_u32(argv[0], 0, UINT8_MAX, &display)) return XIAOTAI_ERR_INVALID_ARG;
+    screen_ask_t ask = {.display = (uint8_t)display};
+    if (argc == 2) {
+        if (strcmp(argv[1], "HALF")) return XIAOTAI_ERR_INVALID_ARG;
+        const ui_display_t *d = ui_display_at((uint8_t)display);
+        if (!d || !d->part) return XIAOTAI_ERR_NOT_FOUND;
+        const xiaotai_display_desc_t *desc = &d->part->desc;
+        ask.part = true;
+        ask.area = (xiaotai_ui_capture_area_t){.width = (uint16_t)(desc->width & ~1U), .height = (uint16_t)(desc->height & ~1U),
+                                               .step = 2};
+    } else if (argc == 5) {
+        for (int i = 0; i < 4; ++i)
+            if (!xiaotai_at_parse_u32(argv[1 + i], i < 2 ? 0 : 1, UINT16_MAX, &v[i])) return XIAOTAI_ERR_INVALID_ARG;
+        ask.part = true;
+        ask.area = (xiaotai_ui_capture_area_t){.x = (uint16_t)v[0], .y = (uint16_t)v[1], .width = (uint16_t)v[2],
+                                               .height = (uint16_t)v[3], .step = 1};
+    }
     if (ui_diag_activity()) return xiaotai_at_fail(reply, XIAOTAI_ERR_BUSY, "ACTIVITY");
-    return handover(reply, xiaotai_ui_at_screen_next, (void *)(uintptr_t)display);
+    /* One command at a time runs on the console: the next cannot come before this one's stream is done. */
+    screen_ask = ask;
+    return handover(reply, xiaotai_ui_at_screen_next, &screen_ask);
 }
 #endif
 
@@ -300,7 +332,8 @@ xiaotai_err_t ui_commands_init(void)
     };
     xiaotai_err_t err = xiaotai_at_verbs_register("AT+UI", verbs, sizeof(verbs) / sizeof(verbs[0]));
 #if XIAOTAI_UI_CAPTURE
-    static const xiaotai_at_verb_t screen = {.max_args = 1, .run = xiaotai_ui_at_screen_run, .usage = "[<display>]"};
+    static const xiaotai_at_verb_t screen = {.max_args = 5, .run = xiaotai_ui_at_screen_run,
+                                             .usage = "[<display> [HALF | <x> <y> <width> <height>]]"};
     if (err == XIAOTAI_OK) err = xiaotai_at_verbs_register("AT+SCREEN", &screen, 1);
 #endif
     if (err == XIAOTAI_OK) err = xiaotai_diag_register("ui", report_ui);

@@ -189,6 +189,12 @@ static int match_case(void)
     desc.width = 466;
     desc.height = 466;
     CHECK(xiaotai_theme_compact.match(&desc) == 90);
+    desc.width = 480;
+    desc.height = 480;   /* the square AMOLED of ESP-Mosaico */
+    CHECK(xiaotai_theme_compact.match(&desc) == 90);
+    desc.height = 481;
+    CHECK(xiaotai_theme_compact.match(&desc) == 0);
+    desc.height = 480;
     desc.pixel = XIAOTAI_PIXEL_RGB888;
     CHECK(xiaotai_theme_compact.match(&desc) == 0);
     return 0;

@@ -1,0 +1,12 @@
+# Name,    Type, SubType,  Offset,   Size,     Flags
+# ESP-Mosaico 的第 5 版布局（Recovery ABI 2）：前 2 MB 归板子自带的系统，必须和
+# Vibe Mode 装的一模一样（0x2000 是它的引导程序，sysmeta 存它的设置，test 槽是
+# Vibe Mode 本身，nvs 给所有应用共用）。小钛是装进 main_app 的应用，Vibe Mode
+# 用六位编号安装的就是这个槽；配网和绑定存在 nvs。
+otadata,   data, ota,      0x9000,   0x2000,
+phy_init,  data, phy,      0xb000,   0x1000,
+sysmeta,   data, nvs,      0xc000,   0x14000,
+vibe_mode, app,  test,     0x20000,  0x1c0000,
+coredump,  data, coredump, 0x1e0000, 0x20000,
+nvs,       data, nvs,      0x200000, 0x10000,
+main_app,  app,  ota_0,    0x210000, 0xdf0000,

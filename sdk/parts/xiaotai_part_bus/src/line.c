@@ -5,6 +5,7 @@
 
 #include "bus_io.h"
 #include "xiaotai/port/mem.h"
+#include "xiaotai/port/os.h"
 
 #define PERCENT_MAX 100U
 #define PWM_BITS_MAX 20U
@@ -75,6 +76,72 @@ xiaotai_err_t xiaotai_line_gpio_output(const xiaotai_gpio_config_t *config, xiao
 xiaotai_err_t xiaotai_line_gpio_input(const xiaotai_gpio_config_t *config, xiaotai_line_t *line)
 {
     return make_pin_line(config, false, line);
+}
+
+/* ------------------------------------------------------- soft-start lines */
+
+#define SOFT_START_BITS 8U
+#define SOFT_START_STEP_MS 2U
+
+typedef struct {
+    xiaotai_soft_start_config_t config;
+    bool on;
+} soft_start_t;
+
+static xiaotai_err_t soft_start_set(void *self, bool active)
+{
+    soft_start_t *s = self;
+    const xiaotai_gpio_config_t *gpio = &s->config.gpio;
+    if (!active || s->config.ramp_ms == 0) {
+        const xiaotai_err_t err = xiaotai_bus_io_pin_set(gpio->pin, active != gpio->active_low);
+        if (err == XIAOTAI_OK) s->on = active;
+        return err;
+    }
+    if (s->on) return XIAOTAI_OK;
+    const xiaotai_pwm_config_t pwm = {gpio->pin, s->config.timer, s->config.channel, s->config.hz,
+                                      SOFT_START_BITS, gpio->active_low};
+    const uint32_t full = (1UL << SOFT_START_BITS) - 1U;
+    xiaotai_err_t err = xiaotai_bus_io_pwm_setup(&pwm, 0);
+    const uint32_t steps = s->config.ramp_ms / SOFT_START_STEP_MS ? s->config.ramp_ms / SOFT_START_STEP_MS : 1U;
+    for (uint32_t i = 1; err == XIAOTAI_OK && i <= steps; ++i) {
+        err = xiaotai_bus_io_pwm_set(pwm.channel, full * i / steps);
+        xiaotai_delay_ms(SOFT_START_STEP_MS);
+    }
+    /* The pin returns to the GPIO matrix at the active level before the PWM
+     * channel stops, so the rail never sees an inactive gap; after a failed
+     * ramp it goes back to inactive. */
+    const bool on = err == XIAOTAI_OK;
+    const xiaotai_err_t pin = xiaotai_bus_io_pin_setup(gpio, true, on != gpio->active_low);
+    const xiaotai_err_t stop = xiaotai_bus_io_pwm_stop(pwm.channel);
+    if (err == XIAOTAI_OK) err = pin != XIAOTAI_OK ? pin : stop;
+    s->on = err == XIAOTAI_OK;
+    return err;
+}
+
+static xiaotai_err_t soft_start_get(void *self, bool *active)
+{
+    if (!active) return XIAOTAI_ERR_INVALID_ARG;
+    *active = ((const soft_start_t *)self)->on;
+    return XIAOTAI_OK;
+}
+
+xiaotai_err_t xiaotai_line_gpio_soft_start(const xiaotai_soft_start_config_t *config, xiaotai_line_t *line)
+{
+    if (line) *line = (xiaotai_line_t){0};
+    if (!config || !line || config->gpio.pin < 0 || (config->ramp_ms && config->hz == 0)) {
+        return XIAOTAI_ERR_INVALID_ARG;
+    }
+    soft_start_t *s = xiaotai_mem_calloc(XIAOTAI_MEM_INTERNAL, 1, sizeof(*s));
+    if (!s) return XIAOTAI_ERR_NO_MEM;
+    s->config = *config;
+    s->config.gpio.initially_active = false;
+    const xiaotai_err_t err = xiaotai_bus_io_pin_setup(&s->config.gpio, true, s->config.gpio.active_low);
+    if (err != XIAOTAI_OK) {
+        xiaotai_mem_free(s);
+        return err;
+    }
+    *line = (xiaotai_line_t){.set = soft_start_set, .get = soft_start_get, .self = s};
+    return XIAOTAI_OK;
 }
 
 bool xiaotai_gpio_vdd_spi_as_gpio(void)

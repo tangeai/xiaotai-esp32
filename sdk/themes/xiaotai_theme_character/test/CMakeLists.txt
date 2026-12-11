@@ -22,5 +22,6 @@ xiaotai_host_test(theme_character_actor SOURCES character_actor_test.c LINK xiao
 if(TARGET theme_character_actor)
     target_link_options(theme_character_actor PRIVATE
         "LINKER:--wrap=xiaotai_time_us" "LINKER:--wrap=xiaotai_ui_host_display" "LINKER:--wrap=xiaotai_ui_host_root"
-        "LINKER:--wrap=xiaotai_ui_host_painter" "LINKER:--wrap=chr_inspect" "LINKER:--wrap=chr_return")
+        "LINKER:--wrap=xiaotai_ui_host_painter" "LINKER:--wrap=chr_inspect" "LINKER:--wrap=chr_return"
+        "LINKER:--wrap=xiaotai_ui_activity" "LINKER:--wrap=chr_room_carried")
 endif()

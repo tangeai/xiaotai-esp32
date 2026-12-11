@@ -14,6 +14,8 @@ struct ui_diag_request {
     size_t capacity, count;
 #if XIAOTAI_UI_CAPTURE
     xiaotai_ui_capture_t capture;
+    xiaotai_ui_capture_area_t area;
+    bool part;                     /* `area` is asked for; otherwise the whole display */
     char view[32];
 #endif
     xiaotai_ui_control_t *rows;
@@ -336,10 +338,10 @@ static void service(ui_display_t *d, ui_diag_request_t **slot, bool capture)
             else {
                 ui_view_name(d->scene.page.present ? &d->scene.page.view : NULL, r->view, sizeof(r->view));
                 if (d->theme->backend == XIAOTAI_UI_BACKEND_FRAME) {
-                    err = ui_frame_capture(d, &r->capture);
+                    err = r->part ? XIAOTAI_ERR_NOT_SUPPORTED : ui_frame_capture(d, &r->capture);
                 } else {
 #if XIAOTAI_UI_LVGL
-                    err = ui_lvgl_capture(d, &r->capture);
+                    err = ui_lvgl_capture(d, r->part ? &r->area : NULL, &r->capture);
 #else
                     err = XIAOTAI_ERR_NOT_SUPPORTED;
 #endif
@@ -420,7 +422,8 @@ xiaotai_err_t xiaotai_ui_controls(uint8_t display, xiaotai_ui_control_t *out, si
     return err;
 }
 
-xiaotai_err_t ui_capture_named(uint8_t display, xiaotai_ui_capture_t *out, char view[32], uint32_t timeout_ms)
+xiaotai_err_t ui_capture_named(uint8_t display, const xiaotai_ui_capture_area_t *area, xiaotai_ui_capture_t *out,
+                               char view[32], uint32_t timeout_ms)
 {
     if (!out) return XIAOTAI_ERR_INVALID_ARG;
     *out = (xiaotai_ui_capture_t){0};
@@ -433,6 +436,10 @@ xiaotai_err_t ui_capture_named(uint8_t display, xiaotai_ui_capture_t *out, char 
     ui_diag_request_t *r;
     xiaotai_err_t err = make_request(0, &r);
     if (err != XIAOTAI_OK) return err;
+    if (area) {
+        r->area = *area;
+        r->part = true;
+    }
     err = wait(d, r, true, timeout_ms);
     if (err == XIAOTAI_OK) {
         *out = r->capture;
@@ -443,6 +450,7 @@ xiaotai_err_t ui_capture_named(uint8_t display, xiaotai_ui_capture_t *out, char 
     return err;
 #else
     (void)display;
+    (void)area;
     (void)timeout_ms;
     return XIAOTAI_ERR_NOT_SUPPORTED;
 #endif
@@ -450,5 +458,12 @@ xiaotai_err_t ui_capture_named(uint8_t display, xiaotai_ui_capture_t *out, char 
 
 xiaotai_err_t xiaotai_ui_capture(uint8_t display, xiaotai_ui_capture_t *out, uint32_t timeout_ms)
 {
-    return ui_capture_named(display, out, NULL, timeout_ms);
+    return ui_capture_named(display, NULL, out, NULL, timeout_ms);
+}
+
+xiaotai_err_t xiaotai_ui_capture_area(uint8_t display, const xiaotai_ui_capture_area_t *area,
+                                      xiaotai_ui_capture_t *out, uint32_t timeout_ms)
+{
+    if (!area) return XIAOTAI_ERR_INVALID_ARG;
+    return ui_capture_named(display, area, out, NULL, timeout_ms);
 }

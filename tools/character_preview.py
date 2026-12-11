@@ -10,6 +10,7 @@ moves. Animated PNG plays in every current browser.
 
     python3 tools/character_preview.py --out build/character-preview
     python3 tools/character_preview.py --out out --size 1024x600 --only mood,state
+    python3 tools/character_preview.py --out out --size 480x480     (the 480 pack)
 """
 
 import argparse
@@ -102,7 +103,9 @@ def main():
         binary = build(work)
         raw = work / "raw"
         raw.mkdir()
-        subprocess.run([str(binary), str(raw), str(COMPONENT / "assets" / "character.pack"), str(width), str(height)], check=True)
+        # The pack a build carries for a page this high (scripts/sdk_selection.py, THEME_CHARACTER_PAGE).
+        pack = COMPONENT / "assets" / ("character-480.pack" if height < 584 else "character.pack")
+        subprocess.run([str(binary), str(raw), str(pack), str(width), str(height)], check=True)
         rows = [line.split("\t") for line in (raw / "index.tsv").read_text(encoding="utf-8").splitlines()]
         shown = []
         for group, name, title, w, h, count in rows:

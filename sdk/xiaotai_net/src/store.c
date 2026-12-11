@@ -199,14 +199,55 @@ xiaotai_err_t net_store_forget_restart(void)
 }
 #endif
 
+/* Nothing stored at init; the launcher's network is still to be looked at. */
+static bool s_launcher_pending;
+
+/* Nothing stored of our own: the network the launcher keeps, if the device has
+ * one (xiaotai_network_t.launcher_network). Never saved as this application's
+ * network, so a network chosen in the launcher later is followed and a network
+ * provisioned here wins; once joined it is a known network like any other.
+ * One that cannot be joined fails like a stored one, which opens provisioning;
+ * a requested provisioning boot does not use it.
+ *
+ * Read once, when the driver first started: on the worker, whose stack is
+ * internal RAM (the hook reads flash; init runs on the framework's owner,
+ * whose stack may be PSRAM), and before the link and provisioning units look
+ * at has_credentials (units run in NET_UNIT_LIST order). */
+static void launcher_credentials(void)
+{
+    if (!s_launcher_pending) return;
+    s_launcher_pending = false;
+    const xiaotai_network_t *part = net_state->part;
+    if (!part || !part->launcher_network || net_state->has_credentials) return;
+    bool provisioning_requested = false;
+    if (net_store_boot_flag(&provisioning_requested) != XIAOTAI_OK || provisioning_requested) return;
+    xiaotai_net_credentials_t credentials = {0};
+    const xiaotai_err_t result = part->launcher_network(part->self, credentials.ssid, sizeof(credentials.ssid),
+                                                        credentials.password, sizeof(credentials.password));
+    const bool usable = result == XIAOTAI_OK && valid(&credentials, false);
+    if (usable) {
+        copy_canonical(&net_state->credentials, &credentials);
+        net_state->has_credentials = true;
+        net_saved_credentials_update(true);
+        XIAOTAI_LOGI("net", "no network stored: using the launcher's");
+    } else if (result != XIAOTAI_ERR_NOT_FOUND) {
+        XIAOTAI_LOGW("net", "launcher network unusable (error=0x%x)", (unsigned)result);
+    }
+    net_store_wipe(&credentials, sizeof(credentials));
+}
+
 static xiaotai_err_t initial_credentials(void)
 {
     const xiaotai_err_t result = net_store_load(&net_state->credentials);
     net_state->has_credentials = result == XIAOTAI_OK;
+    s_launcher_pending = result == XIAOTAI_ERR_NOT_FOUND;
     net_saved_credentials_update(net_state->has_credentials);
     if (result != XIAOTAI_OK && result != XIAOTAI_ERR_NOT_FOUND) report_store_failure("read", result);
     /* Unusable stored credentials leave provisioning available. */
     return XIAOTAI_OK;
 }
 
-const net_unit_t net_store_unit = {.name = "store", .init = initial_credentials};
+static void reset(void) { s_launcher_pending = false; }
+
+const net_unit_t net_store_unit = {.name = "store", .init = initial_credentials,
+    .driver_started = launcher_credentials, .reset = reset};

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include <stdbool.h>
 /* Slots: the pictures the character asks a sprite pack for. The numbers are
  * the pack format's (tools/character/bake.py writes the same ones) and only
  * ever grow at the end. A pack fills the slots of the parts its character
@@ -51,6 +52,21 @@ enum {
      * one thing. A kind without a picture is drawn as shapes, or not at all. */
     SL_FX,
 };
-enum { CHR_FX_KINDS = 23, CHR_FX_FRAMES = 12, SL_COUNT = SL_FX + CHR_FX_KINDS * CHR_FX_FRAMES };
+enum { CHR_FX_KINDS = 23, CHR_FX_FRAMES = 12 };
+/* Added later: the poses past the first block (chr_pose_slot()), and small pictures on her desk in front of her, each
+ * baked at its own place (chr_prop_t). */
+enum { SL_POSE_MORE = SL_FX + CHR_FX_KINDS * CHR_FX_FRAMES, CHR_POSES_MORE = 24, SL_PROP = SL_POSE_MORE + CHR_POSES_MORE,
+       CHR_PROPS = 8, SL_COUNT = SL_PROP + CHR_PROPS };
 _Static_assert(SL_EYE_L_WIDE == 130 && SL_POSE == 140 && SL_EYE_L_SOFT == 164 && SL_EYE_L_PONDER == 176 && SL_EYE_L_GLAD == 178 &&
-               SL_FX == 186 && SL_COUNT == 462, "slot numbers are the pack format's");
+               SL_FX == 186 && SL_POSE_MORE == 462 && SL_PROP == 486 && SL_COUNT == 494, "slot numbers are the pack format's");
+
+/* The slot of a gesture's picture (1 .. the gestures there are): the first block, then the second. */
+static inline unsigned chr_pose_slot(unsigned gesture)
+{
+    return gesture - 1U < CHR_POSES ? SL_POSE + gesture - 1U : SL_POSE_MORE + gesture - 1U - CHR_POSES;
+}
+/* Whether a slot is one of a pose's (what is read only when it is wanted). */
+static inline bool chr_pose_slot_is(unsigned slot)
+{
+    return (slot >= SL_POSE && slot < SL_POSE + CHR_POSES) || (slot >= SL_POSE_MORE && slot < SL_POSE_MORE + CHR_POSES_MORE);
+}

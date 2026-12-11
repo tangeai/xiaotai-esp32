@@ -73,6 +73,14 @@ class ImageTrailerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             image_trailer.attached(image([bytes(8)]), b"")
 
+    def test_several_files_each_on_a_boundary(self):
+        self.assertEqual(image_trailer.joined([b"ab"]), b"ab")
+        both = image_trailer.joined([b"a" * 5000, b"room"])
+        self.assertEqual(len(both), 2 * image_trailer.ALIGN + 4)
+        self.assertEqual(both[2 * image_trailer.ALIGN:], b"room")
+        self.assertEqual(set(both[5000:2 * image_trailer.ALIGN]), {0xFF})
+        self.assertEqual(image_trailer.joined([b"x" * image_trailer.ALIGN, b"y"]), b"x" * image_trailer.ALIGN + b"y")
+
     def test_command_records_what_it_attached(self):
         with tempfile.TemporaryDirectory() as work:
             app, data, record = (Path(work) / name for name in ("app.bin", "some.pack", "image_trailer.json"))

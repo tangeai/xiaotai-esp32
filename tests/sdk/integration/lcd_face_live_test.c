@@ -291,7 +291,7 @@ static int clean_attach(uint32_t background, uint64_t at)
 static int as_refreshed(void)
 {
     xiaotai_ui_capture_t frame;
-    CHECK(ui_lvgl_capture(ui_display_at(0), &frame) == XIAOTAI_OK);
+    CHECK(ui_lvgl_capture(ui_display_at(0), NULL, &frame) == XIAOTAI_OK);
     CHECK(frame.width == width && frame.height == height && frame.size == (size_t)width * height * sizeof(panel[0]));
     const uint16_t *snapshot = (const uint16_t *)frame.pixels;
     size_t differences = 0;

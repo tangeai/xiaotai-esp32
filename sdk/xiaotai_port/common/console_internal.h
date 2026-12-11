@@ -14,3 +14,6 @@ void console_io_lock(void);
 void console_io_unlock(void);
 bool console_io_connected(void);
 void console_note_rx_overflow(size_t count);
+/* Set once by xiaotai_console_set_backend; the console_io functions of every
+ * platform hand over to it from then on. */
+extern const xiaotai_console_backend_t *_Atomic console_backend;

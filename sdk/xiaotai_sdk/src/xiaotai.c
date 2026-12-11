@@ -7,6 +7,7 @@
 #include "xiaotai/framework_config.h"
 #include "xiaotai/hal.h"
 #include "xiaotai/port/log.h"
+#include "xiaotai/port/mem.h"
 #include "xiaotai/port/os.h"
 #include "xiaotai/port/sys.h"
 #include "xiaotai/selection.h"
@@ -30,6 +31,9 @@ static void announce(void)
 
 static xiaotai_err_t bring_up(const xiaotai_config_t *config, bool *board_ready)
 {
+    /* First: the memory lows that AT+MEM reports count from here, after the
+     * platform's own start-up (see xiaotai/port/mem.h). */
+    xiaotai_mem_watermarks_start();
     xiaotai_log_start();
     announce();
     xiaotai_err_t err = xiaotai_selected_configure(config);

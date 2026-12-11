@@ -411,10 +411,22 @@ static void scanout_path(void)
     memcpy(before, fb, sizeof(before));
     lv_obj_set_style_bg_color(screen, lv_color_hex(0x00ff00), 0);
     xiaotai_ui_capture_t shot;
-    assert(ui_lvgl_capture(&display, &shot) == XIAOTAI_OK);
+    assert(ui_lvgl_capture(&display, NULL, &shot) == XIAOTAI_OK);
     assert(shot.pixels[0] == 0xe0 && shot.pixels[1] == 0x07 && front == fb[1] && presents == 2);
     assert(!memcmp(fb, before, sizeof(before)));
     xiaotai_ui_capture_free(&shot);
+    /* Half size, and a part: drawn through a strip, the panel untouched. */
+    const xiaotai_ui_capture_area_t half = {.width = 8, .height = 6, .step = 2}, part = {.x = 2, .y = 1, .width = 3, .height = 4, .step = 1};
+    assert(ui_lvgl_capture(&display, &half, &shot) == XIAOTAI_OK);
+    assert(shot.width == 4 && shot.height == 3 && shot.size == 24U && shot.pixels[22] == 0xe0 && shot.pixels[23] == 0x07);
+    assert(front == fb[1] && presents == 2 && !memcmp(fb, before, sizeof(before)));
+    xiaotai_ui_capture_free(&shot);
+    assert(ui_lvgl_capture(&display, &part, &shot) == XIAOTAI_OK);
+    assert(shot.width == 3 && shot.height == 4 && shot.pixels[0] == 0xe0 && shot.pixels[23] == 0x07);
+    assert(front == fb[1] && presents == 2 && !memcmp(fb, before, sizeof(before)));
+    xiaotai_ui_capture_free(&shot);
+    const xiaotai_ui_capture_area_t outside = {.x = 6, .width = 4, .height = 2, .step = 1};
+    assert(ui_lvgl_capture(&display, &outside, &shot) == XIAOTAI_ERR_INVALID_ARG && !shot.pixels);
 
     /* The only signal for this frame lands before the stale-signal discard and
      * none follows: the frame is reported, and drawing still goes on. */

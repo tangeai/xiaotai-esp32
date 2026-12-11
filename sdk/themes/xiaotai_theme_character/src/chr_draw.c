@@ -17,6 +17,7 @@ enum {
     DROP = 0x9BDCFF, MARK = 0xFFD76A, PUFF = 0xD8DEE6, AMBER = 0xFFC054, GOLD = 0xFFD98A, PINK = 0xFF9EC8, LILAC = 0xC9A8FF,
     /* Capsules run from light above to full below: hers are the colours of the tips of her hair, a call's are green. */
     SKY_LIGHT = 0xD6F3FF, SKY = 0x58B6F8, LEAF_LIGHT = 0xDCFFE8, LEAF = 0x58D88A,
+    CREASE = 0xE6828C,
 };
 
 typedef struct {
@@ -470,6 +471,47 @@ static void face_step(chr_t *c)
 /* One picture of all of a flat figure, as opaque as `motion` says: a pose picture (a sprite, or a
  * sprite that is a patch over the sprite `under`), which has its own face, or the base picture
  * (CHR_NO_SPRITE) with her eyes, mouth and brows as patches over it. */
+/* Whether the picture of a pose has its face where the base picture's is (the pack says which; a pack that says
+ * nothing: the wave's). */
+static bool own_eyes_fit(const chr_t *c, unsigned pose)
+{
+    const int16_t *bits = c->fig.own_eyes;
+    if (!bits[0] && !bits[1] && !bits[2]) return pose == CHR_GESTURE_WAVE;
+    return pose >= 1U && pose - 1U < 45U && ((uint16_t)bits[(pose - 1U) / 15U] >> ((pose - 1U) % 15U) & 1U);
+}
+
+/* Her own eyes over a pose's, where its face lies where the base picture's does: late at night, and saying good night,
+ * she waves with sleepy eyes; a scene that says what her eyes are shows them so (she looks up from her book at you
+ * before she lifts her head). Whether the picture is whole or a patch. And the words on the card she holds up. */
+static void over_pose(pen_t *p, const chr_blit_t *motion)
+{
+    const chr_t *c = p->c;
+    const bool sleepy_wave = c->sleepy && c->pose == CHR_GESTURE_WAVE;
+    const bool told = c->directed && c->direct_eyes != CHR_EYES_FREE && c->pose == c->direct_gesture;
+    if ((sleepy_wave || told) && own_eyes_fit(c, c->pose)) {
+        p->group = G_FACE;
+        part_draw(p, PART_EYE_L, motion);
+        part_draw(p, PART_EYE_R, motion);
+    }
+    if (c->card && c->pose == CHR_GESTURE_CARD) {
+        p->group = G_FACE;
+        sprite(p, SL_PROP + 2U + c->card, 0.0f, 0.0f, motion);
+    }
+}
+
+bool chr_prop_box(const chr_t *c, chr_prop_t prop, chr_rect_t *out)
+{
+    enum { MARGIN = 14 };
+    unsigned index = 0;
+    while (index < 8U && !(prop & 1U << index)) ++index;
+    chr_sprite_t box;
+    if (!c || !(c->props & prop) || index >= 8U || !chr_pack_sprite(&c->pack, chr_pack_slot(&c->pack, SL_PROP + index), &box))
+        return false;
+    *out = (chr_rect_t){(int16_t)(c->anchor_x + box.x - MARGIN), (int16_t)(c->anchor_y + box.y - MARGIN),
+                        (int16_t)(box.width + 2 * MARGIN), (int16_t)(box.height + 2 * MARGIN)};
+    return true;
+}
+
 static void flat_picture(pen_t *p, unsigned pose, unsigned under, const chr_blit_t *motion)
 {
     chr_t *c = p->c;
@@ -481,10 +523,12 @@ static void flat_picture(pen_t *p, unsigned pose, unsigned under, const chr_blit
         chr_blit_t patched = *motion;
         patched.patch = (uint16_t)(pose + 1U);
         picture(p, under, 0, 0, &patched);
+        over_pose(p, motion);
         return;
     }
     if (pose != CHR_NO_SPRITE) {
         picture(p, pose, 0, 0, motion);
+        over_pose(p, motion);
         return;
     }
     sprite(p, SL_BODY, 0, 0, motion);
@@ -507,6 +551,12 @@ static void flat_picture(pen_t *p, unsigned pose, unsigned under, const chr_blit
         const float y = (float)f->cheek_y * (1.0f + motion->grow_y), wide = 1.0f + motion->grow_x;
         ellipse(p, (float)(f->eye_lx + f->cheek_dx) * wide, y, f->blush_rx, f->blush_ry, BLUSH, blush);
         ellipse(p, (float)(f->eye_rx - f->cheek_dx) * wide, y, f->blush_rx, f->blush_ry, BLUSH, blush);
+        /* A faint pink line her sleeve pressed into her cheek as she napped (on the viewer's right): it fades. */
+        const int crease = (int)(9.0f * c->crease + 0.5f) * motion->alpha / 32;
+        if (crease > 0) {
+            const float x = (float)(f->eye_lx + f->cheek_dx) * wide;
+            line(p, x - 12.0f, y - 3.0f, x + 10.0f, y + 3.0f, 1.5f, CREASE, crease);
+        }
     }
 }
 
@@ -856,6 +906,72 @@ static void overlays(pen_t *p)
     }
 }
 
+/* What stands on her desk, and the steam over her tea: three thin wavy strands, the way a picture book draws steam,
+ * each a white core over a warm grey edge, faint at both ends, with puffs that travel up (tea_mock.py). */
+static void candle(pen_t *p);
+
+static void desk(pen_t *p)
+{
+    chr_t *c = p->c;
+    static const uint8_t props[] = {CHR_PROP_CUP, CHR_PROP_NOTE_OPEN, CHR_PROP_NOTE_SHUT};
+    for (unsigned i = 0; i < sizeof(props); ++i)
+        if (c->props & props[i]) sprite(p, SL_PROP + i, 0.0f, 0.0f, NULL);
+    if (c->props & CHR_PROP_CAKE) {
+        sprite(p, SL_PROP + 7U, 0.0f, 0.0f, NULL);
+        candle(p);
+        p->group = G_DESK;
+    }
+    if (c->steam < 0.02f) return;
+    const unsigned pose = c->change_ms < 0.0f ? c->pose : 0U;
+    const bool held = pose >= CHR_GESTURE_TEA_LOW && pose <= CHR_GESTURE_TEA_OFFER;
+    const int16_t *at = held ? c->fig.cups[1U + pose - CHR_GESTURE_TEA_LOW] : (c->props & CHR_PROP_CUP) ? c->fig.cups[0] : NULL;
+    if (!at || (!at[0] && !at[1])) return;
+    /* It moves in steps, 12 a second on the desk and 20 in her hands: slow wisps look as soft, and the room under
+     * them is painted again only when they have moved (it is read from flash). */
+    const float step_ms = held ? 50.0f : 1000.0f / 12.0f;
+    const float t = floorf(c->steam_ms / step_ms) * step_ms * 0.001f, k = c->steam * (1.0f - 0.15f * c->lean);
+    const float length = (held ? 46.0f : 34.0f) * (1.0f - 0.3f * c->lean), spread = held ? 1.0f : 0.7f;
+    static const float strands[3][2] = {{-8.0f, 0.0f}, {1.0f, 2.1f}, {9.0f, 4.0f}};
+    enum { PIECES = 6 };
+    for (int j = 0; j < 3; ++j) {
+        float px = 0.0f, py = 0.0f;
+        for (int i = 0; i <= PIECES; ++i) {
+            const float q = (float)i / PIECES, rise = q * length, amp = 1.5f + 4.5f * q;
+            const float x = (float)at[0] + strands[j][0] * spread + amp * sinf(2.0f * PI * (rise / 34.0f - t * 0.55f) + strands[j][1]) +
+                            c->lean * 60.0f * powf(q, 1.4f);
+            const float y = (float)at[1] - 3.0f - rise;
+            if (i) {
+                const float mid = (q - 0.5f / PIECES), env = powf(sinf(PI * mid), 0.8f);
+                const float flow = 0.55f + 0.45f * sinf(2.0f * PI * (mid * length / 26.0f + t * 0.8f) + strands[j][1]);
+                const float a = env * flow * k;
+                line(p, px, py, x, y, 2.4f, 0x96786A, (int)(a * 7.0f + 0.5f));
+                line(p, px, py, x, y, 1.0f, 0xFFFFFF, (int)(a * 26.0f + 0.5f));
+            }
+            px = x;
+            py = y;
+        }
+    }
+}
+
+/* The flame of the candle on her cake: a warm glow, the flame (a drop, gold at its root and pale at its tip) and its
+ * bright heart. It flickers in steps, ten a second, a little taller or shorter and leaning, so that only its own
+ * small rectangle is drawn again. */
+static void candle(pen_t *p)
+{
+    const chr_t *c = p->c;
+    if (!c->candle || (!c->fig.wick_x && !c->fig.wick_y)) return;
+    p->group = G_CANDLE;
+    const float t = floorf(c->candle_ms / 100.0f) * 0.1f;
+    const float flicker = 0.82f + 0.1f * sinf(t * 7.3f) + 0.08f * sinf(t * 17.9f + 1.3f), sway = 0.7f * sinf(t * 5.1f + 0.4f);
+    /* A warm glow, the flame orange at its edge and foot, and its bright core low in it. */
+    const float x = (float)c->fig.wick_x, y = (float)c->fig.wick_y - 1.0f, tall = 9.0f * flicker;
+    chr_shape_t glow = {.kind = CHR_GLOW, .alpha = 12, .top = 0xFFB45A, .bottom = 0xFFB45A,
+                        .a = {p->ox + x + 0.5f * sway, p->oy + y - 5.5f, 20.0f * flicker, 20.0f * flicker}};
+    add(p, &glow);
+    capsule(p, x + 0.5f * sway, y - 1.0f - 0.5f * tall, tall, 2.8f, 0xFFD25A, 0xFF8C28, 28);
+    capsule(p, x + 0.3f * sway, y - 1.5f - 0.3f * tall, 0.45f * tall, 1.4f, 0xFFFFF4, 0xFFF0C0, 30);
+}
+
 void chr_build(chr_t *c)
 {
     pen_t pen = {.c = c, .ox = c->anchor_x, .oy = c->anchor_y};
@@ -871,15 +987,25 @@ void chr_build(chr_t *c)
     overlays(&pen);
     for (int i = 0; i < CHR_PARTICLES_MAX; ++i)
         if (c->particles[i].live && c->particles[i].kind != FX_AURA) particle(&pen, &c->particles[i]);
+    if (c->seated) {
+        pen.ox = c->anchor_x;
+        pen.oy = c->anchor_y;
+        pen.group = G_DESK;
+        desk(&pen);
+    }
 }
 
-uint32_t chr_paint(const chr_t *c, const chr_target_t *target)
+static uint32_t paint(const chr_t *c, const chr_target_t *target, bool on_desk)
 {
     if (!c || !target || !c->built) return 0;
     uint32_t written = 0;
     for (unsigned i = 0; i < c->item_count; ++i) {
         const chr_item_t *item = &c->items[i];
+        if ((item->group >= G_DESK) != on_desk) continue;
         written += item->sprite ? chr_blit_draw(target, &c->pack, &item->as.blit) : chr_shape_fill(target, &item->as.shape);
     }
     return written;
 }
+
+uint32_t chr_paint(const chr_t *c, const chr_target_t *target) { return paint(c, target, false); }
+uint32_t chr_paint_desk(const chr_t *c, const chr_target_t *target) { return paint(c, target, true); }

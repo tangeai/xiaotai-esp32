@@ -24,7 +24,7 @@ enum { DESIGN_WIDTH = 368, DESIGN_HEIGHT = 448 };
 static int match(const xiaotai_display_desc_t *display)
 {
     if (!display || display->pixel != XIAOTAI_PIXEL_RGB565 || (display->flags & XIAOTAI_DISPLAY_SLOW_REFRESH)) return 0;
-    if (display->width < 300 || display->width > 479 || display->height < 300 || display->height > 479) return 0;
+    if (display->width < 300 || display->width > 480 || display->height < 300 || display->height > 480) return 0;
     return display->width <= display->height ? 90 : 0;
 }
 
@@ -63,6 +63,10 @@ static xiaotai_err_t start(const xiaotai_ui_host_t *host, void **state)
     lv_obj_set_style_bg_opa(s->root, LV_OPA_COVER, 0);
     lv_obj_set_style_text_font(s->root, s->text, 0);
     lv_obj_set_style_text_color(s->root, lv_color_hex(CP_TEXT), 0);
+    /* Without one, or when hers fails to start (her pictures are not for this
+     * display), the orb. */
+    const xiaotai_theme_lcd_actor_t *actor = xiaotai_theme_lcd_actor_select(desc);
+    if (actor && actor->start(host, &s->actor_state) == XIAOTAI_OK) s->actor = actor;
     *state = s;
     return XIAOTAI_OK;
 }
@@ -115,6 +119,8 @@ static void layer_clear(cp_state_t *s, uint8_t index)
     if (!l) return;
     if (l->custom && l->custom->close) l->custom->close(l->custom_state);
     cp_code_drop(l);
+    /* The actor lets go of her widget before it is deleted with the page. */
+    if (l->figure && s->actor) s->actor->detach(s->actor_state);
     /* Controls still held send their release while they are deleted. */
     if (l->root) lv_obj_delete(l->root);
     cp_form_free(l);
@@ -297,13 +303,31 @@ static uint32_t tick(void *state, uint32_t now_ms)
         const uint32_t words = l && !l->custom ? xiaotai_theme_lcd_caption_tick(&l->caption, l->text, now_ms) : 0;
         if (words && (!next || words < next)) next = words;
     }
+    if (s->actor) {
+        /* She keeps her time off the page too; a dialog over the page hides her. */
+        cp_layer_t *page = s->layer[XIAOTAI_LAYER_PAGE];
+        lv_obj_t *figure = page ? page->figure : NULL;
+        const bool shown = figure && !s->asleep && !s->layer[XIAOTAI_LAYER_OVERLAY];
+        const uint32_t her = s->actor->tick(s->actor_state, now_ms, shown);
+        cp_show(figure, shown);
+        if (shown && her && (!next || her < next)) next = her;
+    }
     return next;
 }
 
 static void sleep_(void *state, bool asleep)
 {
     cp_state_t *s = state;
-    if (s) s->asleep = asleep;
+    if (!s) return;
+    s->asleep = asleep;
+    if (s->actor && s->actor->sleep) s->actor->sleep(s->actor_state, asleep);
+}
+
+static void report(void *state, char *line, size_t capacity)
+{
+    const cp_state_t *s = state;
+    if (line && capacity) line[0] = '\0';
+    if (s && s->actor && s->actor->report) s->actor->report(s->actor_state, line, capacity);
 }
 
 static size_t controls(void *state, xiaotai_ui_control_t *out, size_t capacity)
@@ -340,6 +364,7 @@ static void stop(void *state)
     cp_state_t *s = state;
     if (!s) return;
     for (uint8_t i = 0; i < 3; ++i) layer_clear(s, i);
+    if (s->actor) s->actor->stop(s->actor_state);
     lv_obj_delete(s->root);
     cp_styles_reset(s);
     xiaotai_mem_free(s);
@@ -347,7 +372,7 @@ static void stop(void *state)
 
 const xiaotai_theme_t xiaotai_theme_compact = {
     .name = XIAOTAI_THEME_COMPACT_NAME, .backend = XIAOTAI_UI_BACKEND_LVGL, .match = match, .start = start,
-    .render = render, .tick = tick, .sleep = sleep_, .controls = controls, .stop = stop,
+    .render = render, .tick = tick, .sleep = sleep_, .controls = controls, .report = report, .stop = stop,
     .stack_bytes = XIAOTAI_THEME_COMPACT_STACK_BYTES, .clock_on_home = true,
 };
 

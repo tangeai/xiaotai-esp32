@@ -1,0 +1,14 @@
+dependencies:
+  espressif/mqtt:
+    version: "==1.1.0"
+    require: private
+  lvgl/lvgl:
+    version: "==9.5.0"
+    require: private
+  espressif/esp_h264:
+    version: "==1.4.1"
+    require: private
+  # esp-sr 2.6.1 includes cmake/compile_register.cmake of esp-dl, which 3.3.16 no longer ships.
+  espressif/esp-dl:
+    version: "==3.3.15"
+    require: private

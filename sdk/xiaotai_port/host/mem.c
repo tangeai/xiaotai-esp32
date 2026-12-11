@@ -226,6 +226,8 @@ void xiaotai_mem_sample(void)
     if (s_samples != UINT32_MAX) ++s_samples;
 }
 
+void xiaotai_mem_watermarks_start(void) {}
+
 xiaotai_err_t xiaotai_mem_rtc_stats(xiaotai_mem_rtc_stats_t *stats)
 {
     return stats ? XIAOTAI_ERR_NOT_SUPPORTED : XIAOTAI_ERR_INVALID_ARG;

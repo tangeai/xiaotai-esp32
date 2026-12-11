@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""theme_lcd_kit_selection: theme selection for six products and a headless fixture.
+"""theme_lcd_kit_selection: theme selection for seven products and a headless fixture.
 
   kit_selection_test.py <tree root>
 
@@ -49,6 +49,9 @@ HVGA = {"pixel": "rgb565", "width": 480, "height": 320, "touch": True}
 WSVGA = {"pixel": "rgb565", "width": 1024, "height": 600, "touch": True}
 # The 1.8-inch AMOLED, used upright.
 AMOLED = {"pixel": "rgb565", "width": 368, "height": 448, "touch": True}
+# ESP-Mosaico's square AMOLED: as dense as the 1.8-inch one, so the compact
+# theme's large text; lcd480 draws landscape displays only.
+SQUARE = {"pixel": "rgb565", "width": 480, "height": 480, "touch": True}
 MONO = {"pixel": "mono1_vlsb", "width": 128, "height": 64}
 
 # name -> (product, board, theme units expected in initialization order)
@@ -73,6 +76,11 @@ PRODUCTS = {
         {"applications": ["companion"],
          "modules": ["theme_compact", "contacts", "ai_talk", "call", "wechat", "environment", "clock"]},
         board(AMOLED, external_ram=False), [KIT, "theme_compact"]),
+    "xiaotai-mosaico": (
+        {"applications": ["companion"],
+         "modules": ["theme_compact", "theme_character", "contacts", "ai_talk", "call", "wechat", "room", "stream",
+                     "wake", "recognition", "environment", "clock"]},
+        board(SQUARE), [KIT, "theme_compact", "theme_character"]),
 }
 HEADLESS = ({"applications": ["voice_terminal"], "modules": ["settings", "environment"]},
             board(None, encoding="opus", external_ram=False), [])
@@ -134,19 +142,20 @@ def main(argv):
     check(catalog["theme_lcd320"].display == {"pixel": ["rgb565"], "width": [320, 479], "height": [240, 478]},
           f"theme_lcd320 display rule: {catalog['theme_lcd320'].display}")
     check(catalog["theme_lcd480"].display == {"pixel": ["rgb565"], "width": [480, 65535],
-                                              "height": [320, 65535]},
+                                              "height": [320, 65535], "shape": ["landscape"]},
           f"theme_lcd480 display rule: {catalog['theme_lcd480'].display}")
     compact = catalog["theme_compact"]
     check(list(compact.depends) == ["ui", KIT], f"theme_compact depends on ui and the kit: {compact.depends}")
     check(compact.options == {"UI_LVGL": True, "THEME_LCD_LARGE_TEXT": True}, f"theme_compact options: {compact.options}")
-    check(compact.display == {"pixel": ["rgb565"], "width": [300, 479], "height": [300, 479]},
+    check(compact.display == {"pixel": ["rgb565"], "width": [300, 480], "height": [300, 480],
+                              "shape": ["square", "portrait"]},
           f"theme_compact display rule: {compact.display}")
     registered = {name for name, unit in catalog.items() if unit.kind == "theme" and unit.display is not None}
     for name in sorted(registered):
         dragged = [dep for dep in catalog[name].depends if dep in registered]
         check(not dragged, f"{name} depends on registered themes {dragged}")
 
-    # The six product fixtures and an independent headless extension.
+    # The seven product fixtures and an independent headless extension.
     for name, (definition, parts, themes) in {**PRODUCTS, "headless-voice-fixture": HEADLESS}.items():
         try:
             chosen = selection.plan(root, product(name, definition), parts)
@@ -223,6 +232,20 @@ def main(argv):
         m for m in amoled["modules"] if m != "ai_talk"])), amoled_board)
     check("ai_talk" not in silent["modules"] and not any("AI_TALK_SENTENCES" in o for o in silent["options"]),
           f"colour-without-ai: {silent['modules']} {silent['options']}")
+    # 480 x 480 is within lcd480's sizes but not landscape: refused when built,
+    # not left to the theme to refuse on the device.
+    square, square_board, _ = PRODUCTS["xiaotai-mosaico"]
+    refused(selection, root, product("large-on-square", dict(square, modules=["theme_lcd480"] + square["modules"][1:])),
+            square_board, "theme theme_lcd480 draws for none of the board's displays")
+    # The character carries the pictures baked for the display's height.
+    for name, definition, parts, page in (("character-480", square, square_board, 480),
+                                          ("character-600", dict(wt99, modules=wt99["modules"] + ["theme_character"]),
+                                           wt99_board, 600)):
+        try:
+            options = selection.plan(root, product(name, definition), parts)["options"]
+            check(f"CONFIG_XIAOTAI_THEME_CHARACTER_PAGE={page}" in options, f"{name}: page option {options}")
+        except selection.SelectionError as error:
+            check(False, f"{name}: refused: {error}")
     # A colour theme on the mono panel.
     xmini, xmini_board, _ = PRODUCTS["xiaotai-xmini-c3-v3"]
     refused(selection, root, product("qvga-on-mono", dict(xmini, modules=["theme_lcd320"] + xmini["modules"][1:])),
@@ -244,7 +267,7 @@ def main(argv):
     if failures:
         print(f"FAIL: theme_lcd_kit_selection: {len(failures)} checks failed", flush=True)
         return 1
-    print("PASS: theme_lcd_kit_selection: kit manifest, six product and headless selections, display check "
+    print("PASS: theme_lcd_kit_selection: kit manifest, seven product and headless selections, display check "
           "refusals, named themes, CMake requirements", flush=True)
     return 0
 

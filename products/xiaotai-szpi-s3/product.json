@@ -80,6 +80,8 @@
       "discovery_url": "http://ep-open.tangeopen.com/services",
       "board_model": "@board.identity.profile_model",
       "chip_model": "@board.identity.profile_chip",
+      "hw_rev": "@board.identity.revision",
+      "firmware_family": "tangeai/xiaotai-esp32",
       "mqtt_address_unchecked": true,
       "subscribe_per_topic": true,
       "signal_payload_on_demand": true,

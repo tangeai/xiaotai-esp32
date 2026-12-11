@@ -1,0 +1,17 @@
+menu "XiaoTai on-screen character"
+
+    config XIAOTAI_THEME_CHARACTER_PAGE
+        int "Page height her pictures are baked for"
+        default 600
+        help
+            Which picture pack the firmware carries behind its image. 600:
+            assets/character.pack, she sits at a desk and shows down to its
+            edge, for pages 584 to 800 high; on a page 600 high her room
+            (assets/room.dat, carried with it) is behind her. 480:
+            assets/character-480.pack, she stands, 440 tall, for pages 464
+            to 628 high. The build picks the one for the board's first
+            display (scripts/sdk_selection.py); a product may set it in its
+            "options". On a page the pack does not fit, the theme keeps its
+            own face.
+
+endmenu

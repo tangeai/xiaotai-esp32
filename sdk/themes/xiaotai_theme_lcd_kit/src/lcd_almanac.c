@@ -2,6 +2,7 @@
 #include "lcd_almanac.h"
 
 #include <stdio.h>
+#include "xiaotai/theme_lcd.h"
 
 #include "lcd_almanac_data.inc"
 
@@ -137,3 +138,5 @@ static const char *next(int32_t days, int limit, const char *(*named)(int32_t), 
 
 const char *lcd_next_solar_term(int32_t days, int *ahead) { return next(days, TERM_AHEAD, lcd_solar_term, ahead); }
 const char *lcd_next_holiday(int32_t days, int *ahead) { return next(days, HOLIDAY_AHEAD, lcd_holiday, ahead); }
+
+const char *xiaotai_theme_lcd_holiday(int32_t days) { return lcd_holiday(days); }

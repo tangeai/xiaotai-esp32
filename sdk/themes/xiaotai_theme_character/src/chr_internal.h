@@ -7,6 +7,7 @@
  * come from the sprite pack, in this order (tools/character/bake.py measures
  * them on the baked sprites); marks and touch regions are laid out from them.
  * "Left" is the figure's left: the viewer's right. */
+enum { CHR_CUPS = 8 };
 typedef struct {
     int16_t ears_top, hair_top, brow_y, eye_y, cheek_y, mouth_y, neck_y, ear_base_y;
     int16_t eye_lx, eye_rx, face_x, head_half;       /* head_half: half the head's width */
@@ -19,6 +20,15 @@ typedef struct {
     int16_t hand_lx, hand_ly, hand_rx, hand_ry, hand_half;   /* the hands of the raised arms */
     int16_t yaw_shift;                               /* how far the face moves sideways in a turned head */
     int16_t shoulder_y;                              /* below this row a flat figure's head does not move it */
+    /* Where the tea is, for the steam over it: in the cup on her desk, then in her hands in each picture of a cup of
+     * tea (CHR_GESTURE_TEA_LOW ..); 0, 0: none. The corner of her book's pages. */
+    int16_t cups[CHR_CUPS][2];
+    int16_t page_x, page_y;
+    /* The poses whose face lies where the base picture's does (her own eyes may be drawn over theirs): gesture g is bit
+     * (g - 1) % 15 of own_eyes[(g - 1) / 15]. None at all: the wave only. */
+    int16_t own_eyes[3];
+    /* The tip of the candle on the cake (CHR_PROP_CAKE); 0, 0: none. */
+    int16_t wick_x, wick_y;
 } chr_figure_t;
 enum { CHR_FIGURE_VALUES = sizeof(chr_figure_t) / sizeof(int16_t) };
 
@@ -57,7 +67,10 @@ enum { G_TAIL = 0, G_ARM_L, G_ARM_R, G_BODY, G_EAR_L, G_EAR_R, G_HEAD, G_FACE, G
        G_FX_OTHER /* marks on the other side of her head: not one rectangle with those, across her face */,
        /* Particles, by where they are: above or below her chin, on either side of her face; a glow behind her. A
         * few flying about on one side do not redraw a rectangle across all of her. */
-       G_FX_UL, G_FX_UR, G_FX_DL, G_FX_DR, G_AURA, G_COUNT };
+       G_FX_UL, G_FX_UR, G_FX_DL, G_FX_DR, G_AURA,
+       /* What stands on her desk in front of her, and the steam over her tea: painted over the desk (chr_paint_desk()),
+        * as is the flame of the candle on her cake (a rectangle of its own: it flickers). */
+       G_DESK, G_CANDLE, G_COUNT };
 
 typedef struct {
     int16_t x0, y0, x1, y1;   /* inclusive; x1 < x0: empty */
@@ -76,7 +89,18 @@ typedef struct {
 struct chr {
     /* Stage. */
     float width, height, anchor_x, anchor_y;
-    bool raised;
+    bool raised, seated;            /* seated: at her desk, where chr_seat() put her */
+    /* A scene's direction (chr_direct()): the gesture, her eyes (CHR_EYES_*) and blush (< 0: her own). Late at night
+     * her eyes are half open (chr_sleepy()). The mark of her sleeve on her cheek, and how fast it fades (a second). */
+    bool directed, sleepy;
+    uint8_t direct_gesture, direct_eyes;
+    float direct_blush, crease, crease_fade;
+    /* What stands on her desk (CHR_PROP_*); the steam over her tea, as it shows and as it is to be (0..1), and how far
+     * it is bent away (as when she blows on it); the time it has risen for. */
+    uint8_t props, card;            /* card: the words on the card she holds up (0 none, 1..4: 7, 30, 100, 365 days) */
+    float steam, steam_want, lean, lean_want, steam_ms;
+    bool candle;                    /* the candle on the cake burns; for how long */
+    float candle_ms;
     chr_pack_t pack;
     chr_figure_t fig;
     uint32_t features;              /* CHR_HAS_* */
@@ -101,6 +125,7 @@ struct chr {
     bool word_shut;                 /* her mouth shut after words: it goes shut at once, not a step at a time */
     bool leant;                     /* listening for long without a word, she leans in */
     bool parting, parted;           /* the talk is over, but not what she has to say (parting_step()); it was the last */
+    bool no_bye;                    /* that talk ends without her wave (chr_no_bye()) */
     float parting_ms;
     /* Clocks, milliseconds. */
     double now;

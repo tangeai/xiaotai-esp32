@@ -1146,7 +1146,7 @@ static void test_still(void)
     /* A pose that is led into by a picture of its own (an arm half way up): her eyes close, that picture shows for a
      * moment, then the pose; and the same on the way out. She does not dip. */
     chr_clip_t clip;
-    if (has(CHR_FLAT)) CHECK(chr_pack_clip(&c->pack, CHR_GESTURE_STRETCH, &clip));
+    /* (Seated at her desk she leans forward to stretch, with no picture of her own on the way: nothing to test.) */
     if (!chr_pack_clip(&c->pack, CHR_GESTURE_STRETCH, &clip) || clip.enter != 1 || clip.leave != 1) return;
     fresh();
     (void)step(1200);

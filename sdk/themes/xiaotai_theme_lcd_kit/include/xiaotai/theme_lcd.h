@@ -102,6 +102,9 @@ xiaotai_err_t xiaotai_theme_lcd_start(const xiaotai_ui_host_t *host, const xiaot
 void xiaotai_theme_lcd_render(void *state, const xiaotai_ui_scene_t *scene);
 uint32_t xiaotai_theme_lcd_tick(void *state, uint32_t now_ms);
 void xiaotai_theme_lcd_sleep(void *state, bool asleep);
+/* As xiaotai_theme_t.farewell: the actor's (xiaotai_theme_lcd_actor_t), on its page. */
+uint32_t xiaotai_theme_lcd_farewell(void *state, bool begins, uint32_t *fade_ms);
+uint32_t xiaotai_theme_lcd_sleep_sooner(void *state);
 size_t xiaotai_theme_lcd_controls(void *state, xiaotai_ui_control_t *out, size_t capacity);
 void xiaotai_theme_lcd_stop(void *state);
 /* [owner, see xiaotai_theme_t.report] The face counters: face_late= (frame
@@ -158,6 +161,24 @@ typedef struct xiaotai_theme_lcd_actor {
     xiaotai_ui_rect_t (*hit)(void *state);
     /* Optional. As xiaotai_theme_t.report. */
     void (*report)(void *state, char *line, size_t capacity);
+
+    /* Members below default to "absent" when the structure is zeroed. */
+
+    /* Optional. The actor draws a whole scene under the page's controls (a
+     * room, not a figure on the page's ground): the kit puts the clock in a
+     * dark pill, gives the round controls a dark ground and lets the caption
+     * fade in from above instead of standing in a box. Asked when the page
+     * is laid out. */
+    bool (*scenery)(void *state);
+    /* Optional. Words of the figure's own (not the talk's) to show where the
+     * caption goes while the view has none, and a hint under them; NULL for
+     * none. Asked every tick. The strings live as long as the actor: other
+     * words are another pointer. */
+    void (*lines)(void *state, const char **words, const char **hint);
+    /* Optional. As xiaotai_theme_t.farewell and .sleep_sooner, while the
+     * actor's page is shown and nothing covers it. */
+    uint32_t (*farewell)(void *state, bool begins, uint32_t *fade_ms);
+    uint32_t (*sleep_sooner)(void *state);
 } xiaotai_theme_lcd_actor_t;
 
 enum { XIAOTAI_THEME_LCD_ACTORS_MAX = 4 };
@@ -167,6 +188,10 @@ xiaotai_err_t xiaotai_theme_lcd_actor_register(const xiaotai_theme_lcd_actor_t *
 const xiaotai_theme_lcd_actor_t *xiaotai_theme_lcd_actor_select(const xiaotai_display_desc_t *display);
 /* Host tests: forget every registration. */
 void xiaotai_theme_lcd_actor_reset(void);
+
+/* [any] The holiday on a day (days since 1970-01-01, local), as the clock page names it ("春节", "中秋节", ...), or
+ * NULL: none, or a day outside the kit's table. For an actor whose figure keeps the day. */
+const char *xiaotai_theme_lcd_holiday(int32_t days);
 
 /* Lifecycle unit "theme_lcd_kit" (theme.json). The manifest format gives
  * every unit an init; the kit has nothing to set up (its state lives in the
