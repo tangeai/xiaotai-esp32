@@ -28,7 +28,7 @@ import run as product_run  # noqa: E402
 
 DEFAULT_PRODUCTS = ("xiaotai-szpi-s3", "xiaotai-cores3-lite", "xiaotai-waveshare-p4-rev3",
                     "xiaotai-wt99p461-s1-1v1", "xiaotai-jc1060f570c",
-                    "xiaotai-waveshare-c6-amoled")
+                    "xiaotai-waveshare-c6-amoled", "xiaotai-mosaico")
 SCENES = {"home": "screens", "setup": "screens-setup", "gallery": "screens-gallery"}
 
 

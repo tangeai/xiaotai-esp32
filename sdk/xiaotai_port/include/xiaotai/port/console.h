@@ -93,6 +93,30 @@ typedef struct {
 /* [any] */
 void xiaotai_console_stats(xiaotai_console_stats_t *stats);
 
+/* A console device the build does not know, which a part supplies (a USB
+ * device stack's serial port): when one is set, the port uses it in place of
+ * the platform's own console. Each function keeps the contract of the port
+ * function it stands in for. */
+typedef struct {
+    const char *device;      /* xiaotai_console_info_t.device; static string */
+    xiaotai_err_t (*open)(size_t rx_buffer_bytes);
+    /* Waits up to timeout_ms; returns the bytes copied, 0 on timeout. */
+    size_t (*read)(char *data, size_t size, uint32_t timeout_ms);
+    /* accepted: the bytes the device took. XIAOTAI_ERR_TIMEOUT when it took
+     * none for XIAOTAI_CONSOLE_WRITE_TIMEOUT_MS. */
+    xiaotai_err_t (*write)(const char *data, size_t size, size_t *accepted);
+    /* Puts pending standard-stream output ahead of the next write. */
+    xiaotai_err_t (*flush)(void);
+    bool (*connected)(void);
+} xiaotai_console_backend_t;
+
+/* [board] Sets the console device. The console is usually open already (it
+ * opens before the board comes up): the device is then opened at once and
+ * takes over from the next read and write; if its open fails, nothing
+ * changes. Only the first call that takes effect counts. backend must stay
+ * valid for the program's life. */
+void xiaotai_console_set_backend(const xiaotai_console_backend_t *backend);
+
 #ifdef __cplusplus
 }
 #endif

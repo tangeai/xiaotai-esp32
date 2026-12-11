@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-/* Compact colour theme for small upright displays (RGB565, 300 to 479 pixels
- * either way, at least as tall as wide): the round-cornered AMOLED panels of
- * wrist-sized boards. It is drawn for the screen at hand, not scaled from a
- * landscape design: 26 px text, controls a fingertip wide, one column, the
- * buttons at the bottom within reach of the thumb, black where nothing is
- * (an AMOLED pixel that is black is off).
+/* Compact colour theme for small upright displays (RGB565, 300 to 480 pixels
+ * either way, at least as tall as wide): the dense, round-cornered AMOLED
+ * panels of wrist-sized and palm-sized boards, square ones included. It is
+ * drawn for the screen at hand, not scaled from a landscape design: 26 px
+ * text, controls a fingertip wide, one column, the buttons at the bottom
+ * within reach of the thumb, black where nothing is (an AMOLED pixel that is
+ * black is off).
  *
  * The idle page shows the time and a round button to talk, the conversation
  * the same button larger with rings that follow the voice. The button wears
  * the colour theme kit's simple face (xiaotai/theme_lcd_simple_face.h): two
  * eyes and a mouth that follow the emotion and the phase, blink, and open with
- * the voice. Every generic view kind is drawn, custom templates get the
- * layer's area.
+ * the voice. A character registered with the colour theme kit for the display
+ * (xiaotai/theme_lcd.h actors, such as theme_character) stands on both pages
+ * in place of the button: a tap on her is the button, the time moves into the
+ * status row, words sit on a dark ground over her. Every generic view kind is
+ * drawn, custom templates get the layer's area.
  *
  * Memory: it is made for chips without external RAM. Widgets share a few
  * styles set up once instead of carrying their own; list rows draw their
@@ -23,7 +27,7 @@
  * and the simple face are the colour theme kit's (component
  * xiaotai_theme_lcd_kit, with its 26 px face).
  *
- * Match: 90 for an RGB565 display 300..479 wide and 300..479 high that is not
+ * Match: 90 for an RGB565 display 300..480 wide and 300..480 high that is not
  * wider than tall; 0 for anything else and for XIAOTAI_DISPLAY_SLOW_REFRESH
  * (lists scroll and timers redraw every second). The manifest's display rule
  * is the same at build time. */

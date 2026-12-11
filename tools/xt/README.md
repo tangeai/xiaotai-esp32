@@ -195,7 +195,7 @@ python xt.py soak COM25 --commands "$COMMANDS_JSON" --elf-sha256 "$ELF_SHA256" -
 
 首轮前、末轮回到空闲后各静置至少 130 秒，期间工具不向设备发指令。每轮和两次内存读数都核对运行 ELF 和启动连续性。十轮验收要求静置后的内部空闲下降不超过 256 B，超过即返回非零；其他轮数仅报告这项差值。最大连续块另报，需用同口径旧固件数据比较。任何一轮不完整、发生重启、缺少可比样本或未记录双向媒体增量，也返回非零；已有证据保留在 `runs/`。
 
-`free_delta_bytes` 和 `largest_delta_bytes` 分别记空闲总量与最大连续块，均为末次减首次。`internal`、`bulk`、`dma` 的容量可能重叠，不相加。`min_free` 和 `min_largest` 是自开机以来的低点。`pass` 只说明达到采集和轮次门槛，不作泄漏或听感结论。
+`free_delta_bytes` 和 `largest_delta_bytes` 分别记空闲总量与最大连续块，均为末次减首次。`internal`、`bulk`、`dma` 的容量可能重叠，不相加。`min_free` 是小钛启动以来的低点（几块堆各自低点的和，读法见 `docs/AT指令.md`），`min_largest` 是开机以来采样到的低点。`pass` 只说明达到采集和轮次门槛，不作泄漏或听感结论。
 
 连续挂机用 `watch`，不发起会话。对 SDK 固件同样传对应的 `--commands` 和 `--elf-sha256`。工具在打开串口、创建运行目录之前校验本地词表；如果词表与当前检出的源码不符，立即退出。设备重启后仍会重新核对板型、运行 ELF 和指令。`window_completed` 需要跑满指定时长并完成收尾采样；提前中断、采样失败、掉线或观察到重启都保留已有日志并退出非零。`pass` 只覆盖实际采样和串口观察，不代表两个采样之间完全没有掉线。
 
@@ -244,7 +244,7 @@ python xt.py at DEV "AT+STATUS media" "AT+STATUS tasks" "AT+MEM" --commands ../.
 python media_memory.py --idle idle.log --active active-1.log active-2.log --after after.log --topology folded
 ```
 
-回包里的当前空闲和最大连续块用来对照三个阶段；`AT+MEM` 的 `min_free` 另列为开机以来的低水位。已确定验收下限时，再传入 `--min-free <字节数>`；脚本缺少原生低水位时会报错，不拿离散快照代替。脚本不打开串口，也不判断听感、长时间泄漏或整机能否切换。
+回包里的当前空闲和最大连续块用来对照三个阶段；`AT+MEM` 的 `min_free` 另列为小钛启动以来的低水位（0.5.4 起带外部内存的板子不再把内部保留池记成 0，和旧读数不能对比）。已确定验收下限时，再传入 `--min-free <字节数>`；脚本缺少原生低水位时会报错，不拿离散快照代替。脚本不打开串口，也不判断听感、长时间泄漏或整机能否切换。
 
 统一 SDK 下，普通设备拨号用 `AT+CALL DEVICE <id>`；微信联系人按 `AT+CONTACTS` 的 `source=wechat` 和 `index=` 选，再用 `AT+CALL INDEX <n>`。如果没有对应的 HELP 项，先看设备当前的应用和能力，别拿另一个板子的命令试。
 

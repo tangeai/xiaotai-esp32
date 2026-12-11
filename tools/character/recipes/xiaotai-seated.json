@@ -1,0 +1,421 @@
+{
+  "name": "xiaotai",
+  "kind": "flat",
+  "about": "XiaoTai: long hair that runs from titanium silver to sky blue, a fringe, a small braid with a hexagonal hairpin, aqua eyes, a white hooded dress with a navy sailor collar and a sky-blue bow. An original character of this project, drawn with an image model. Seated at her desk in her own little room (the S31's page): half-length, at 0.52 of the canvas, the canvas cut below the desk's edge, which hides the rest of her.",
+  "pictures": "The folder given with --pictures holds anchor/ and parts/ (1024x1536 on a plain green screen: the base picture and the edits of its face), gen5/ (later edits of the face, the same way), norm/ (the base and the poses cut out and lined up with it, 1024x1536 with alpha) and fx/ (effects drawn at the stage's size, with alpha).",
+  "canvas": [1024, 1536],
+  "centre_x": 512,
+  "height": 507,
+  "crop_bottom": 975,
+  "sink": 0,
+  "fade": 0,
+  "palette": true,
+  "base": "anchor/base.png",
+  "body": "norm/base.png",
+  "boxes": {
+    "eyes": [335, 340, 690, 445],
+    "mouth": [430, 465, 600, 580],
+    "brows": [300, 270, 720, 345],
+    "face": [330, 270, 700, 592]
+  },
+  "marks": {
+    "eye_l": [610, 388],
+    "eye_r": [425, 388],
+    "mouth": [515, 515],
+    "brow_y": 332,
+    "cheek_y": 455,
+    "chin_y": 590,
+    "hair_top": 28,
+    "head_half": 200,
+    "shoulder_y": 700,
+    "shoulder_half": 330,
+    "arm_l": [785, 760],
+    "arm_r": [250, 760],
+    "hand_r": [195, 732],
+    "hand_half": 110
+  },
+  "eyes": {
+    "half": "parts/eyes/half.png",
+    "smile": "anchor/joy.png",
+    "shut": "anchor/blink.png",
+    "ponder": "parts/eyes/ponder.png",
+    "soft": "parts/eyes/soft.png",
+    "bright": "parts/eyes/bright.png",
+    "comfort": "parts/brows/comfort.png",
+    "serious": "parts/brows/serious.png",
+    "glad": "gen5/faces5b/smile_soft.png",
+    "down": "gen5/faces5b/down.png",
+    "teary": "gen5/faces5b/teary.png"
+  },
+  "mouth": {
+    "pout": "parts/mouth/pout.png",
+    "flat": "parts/mouth/flat.png",
+    "small": "parts/mouth/small.png",
+    "medium": "anchor/open.png",
+    "round": "parts/mouth/round.png",
+    "laugh": "gen5/faces5c/laugh_open.png",
+    "comfort": "parts/brows/comfort.png",
+    "serious": "parts/brows/serious.png",
+    "smirk": "gen5/faces5c/smirk.png",
+    "frown": "gen5/faces5c/frown_small.png"
+  },
+  "brows": {
+    "raised": "parts/brows/raised.png",
+    "cross": "parts/brows/angry.png",
+    "sad": "parts/brows/sad.png",
+    "comfort": "parts/brows/comfort.png",
+    "serious": "parts/brows/serious.png"
+  },
+  "poses": {
+    "wave": {
+      "file": "norm/wave2_a.png",
+      "own_eyes": true
+    },
+    "cheer": {
+      "file": "norm/s5.png"
+    },
+    "think": {
+      "file": "norm/think2.png"
+    },
+    "shy": {
+      "file": "norm/shy.png"
+    },
+    "sulk": {
+      "file": "norm/sulk.png"
+    },
+    "stretch": {
+      "file": "norm/stretch_fwd.png"
+    },
+    "sleep": {
+      "file": "norm/nap_desk.png"
+    },
+    "highfive": {
+      "file": "norm/wave2_a.png"
+    },
+    "laugh": {
+      "file": "norm/laugh_lady.png"
+    },
+    "nod": {
+      "file": "norm/nod.png"
+    },
+    "tilt": {
+      "file": "norm/tilt_l.png"
+    },
+    "listen": {
+      "file": "norm/hands_clasp.png"
+    },
+    "heart": {
+      "file": "norm/hand_chest.png",
+      "own_eyes": true
+    },
+    "pet": {
+      "file": "norm/pet.png"
+    },
+    "bow": {
+      "file": "norm/bow.png"
+    },
+    "tuck": {
+      "file": "norm/tuck_hair.png"
+    },
+    "rub": {
+      "file": "norm/wake_rub.png"
+    },
+    "caught": {
+      "file": "norm/wake_caught.png"
+    },
+    "yawn": {
+      "file": "norm/yawn.png"
+    },
+    "read": {
+      "file": "norm/read.png",
+      "own_eyes": true,
+      "page": [660, 712]
+    },
+    "read_up": {
+      "file": "norm/read_up.png",
+      "own_eyes": true
+    },
+    "write": {
+      "file": "norm/write.png"
+    },
+    "chin": {
+      "file": "norm/chin_rest.png"
+    },
+    "window": {
+      "file": "norm/look_window.png"
+    },
+    "lamp": {
+      "file": "norm/look_lamp.png"
+    },
+    "tea_low": {
+      "file": "norm/tea_low.png",
+      "cup": [517, 897]
+    },
+    "tea_lift": {
+      "file": "norm/tea_lift.png",
+      "cup": [517, 699]
+    },
+    "tea_blow": {
+      "file": "norm/tea_blow.png",
+      "cup": [511, 578]
+    },
+    "tea_sip": {
+      "file": "norm/tea_sip.png",
+      "cup": [511, 548]
+    },
+    "tea_relax": {
+      "file": "norm/tea_relax.png",
+      "cup": [520, 737]
+    },
+    "tea_window": {
+      "file": "norm/tea_window.png",
+      "cup": [518, 721]
+    },
+    "tea_offer": {
+      "file": "norm/tea_offer.png",
+      "cup": [520, 690]
+    },
+    "card": {
+      "file": "norm/card.png",
+      "own_eyes": true
+    },
+    "hug": {
+      "file": "norm/hug_note.png",
+      "own_eyes": true
+    },
+    "peek": {
+      "file": "norm/write.png"
+    },
+    "wish": {
+      "file": "norm/s4.png"
+    }
+  },
+  "props": {
+    "cup": {
+      "file": "norm/prop_cup.png",
+      "at": [777, 1042],
+      "width": 84,
+      "tea": [173, 34]
+    },
+    "note_open": {
+      "file": "norm/prop_note_open.png",
+      "at": [306, 1038],
+      "width": 124,
+      "squash": 0.38
+    },
+    "note_shut": {
+      "file": "norm/prop_note_shut.png",
+      "at": [306, 1038],
+      "width": 92,
+      "squash": 0.32
+    }
+,
+    "card_7": {
+      "text": "认识|第 7 天",
+      "box": [430, 750, 600, 866],
+      "size": 17,
+      "weight": 560,
+      "colour": [118, 78, 66, 240],
+      "font": "components/xiaotai_lvgl/fonts/source/NotoSansSC[wght].ttf"
+    },
+    "card_30": {
+      "text": "认识|第 30 天",
+      "box": [430, 750, 600, 866],
+      "size": 17,
+      "weight": 560,
+      "colour": [118, 78, 66, 240],
+      "font": "components/xiaotai_lvgl/fonts/source/NotoSansSC[wght].ttf"
+    },
+    "card_100": {
+      "text": "认识|第 100 天",
+      "box": [430, 750, 600, 866],
+      "size": 17,
+      "weight": 560,
+      "colour": [118, 78, 66, 240],
+      "font": "components/xiaotai_lvgl/fonts/source/NotoSansSC[wght].ttf"
+    },
+    "card_365": {
+      "text": "认识|第 365 天",
+      "box": [430, 750, 600, 866],
+      "size": 17,
+      "weight": 560,
+      "colour": [118, 78, 66, 240],
+      "font": "components/xiaotai_lvgl/fonts/source/NotoSansSC[wght].ttf"
+    },
+    "cake": {
+      "file": "norm/prop_cake.png",
+      "at": [540, 1042],
+      "width": 92,
+      "wick": [193, 2],
+      "palette": true
+    }
+  },
+  "clips": {
+    "dance": {
+      "loop": [
+        ["norm/s1.png", 625],
+        ["norm/s2.png", 625],
+        ["norm/s1.png", 625],
+        ["norm/s2.png", 625],
+        ["norm/s4.png", 625],
+        ["norm/s5.png", 625],
+        ["norm/wave2_a.png", 625],
+        ["norm/s8.png", 625],
+        ["norm/s1.png", 625],
+        ["norm/s2.png", 625],
+        ["norm/s1.png", 625],
+        ["norm/s2.png", 625],
+        ["norm/tuck_hair.png", 625],
+        ["norm/s7.png", 625],
+        ["norm/s4.png", 625],
+        ["norm/s5.png", 625]
+      ],
+      "style": "pop"
+    },
+    "wave": {
+      "enter": [
+        ["norm/wave2_mid.png", 160]
+      ],
+      "loop": [
+        ["@pose", 300],
+        ["norm/wave2_b.png", 300, "@pose"]
+      ],
+      "leave": [
+        ["norm/wave2_mid.png", 160]
+      ]
+    },
+    "nod": {
+      "enter": [
+        ["norm/nod_mid.png", 90],
+        ["@pose", 260],
+        ["norm/nod_mid.png", 90],
+        ["@base", 220],
+        ["norm/nod_mid.png", 90],
+        ["@pose", 260]
+      ],
+      "leave": [
+        ["norm/nod_mid.png", 90]
+      ]
+    },
+    "think": {
+      "enter": [
+        ["norm/think_mid.png", 90]
+      ],
+      "loop": [
+        ["@pose", 0]
+      ],
+      "leave": [
+        ["norm/think_mid.png", 90]
+      ]
+    },
+    "shy": {
+      "enter": [
+        ["norm/shy_mid.png", 90]
+      ],
+      "loop": [
+        ["@pose", 0]
+      ],
+      "leave": [
+        ["norm/shy_mid.png", 90]
+      ]
+    },
+    "tilt": {
+      "enter": [
+        ["norm/tilt_mid.png", 90]
+      ],
+      "loop": [
+        ["@pose", 0]
+      ],
+      "leave": [
+        ["norm/tilt_mid.png", 90]
+      ]
+    },
+    "sulk": {
+      "loop": [
+        ["@pose", 2600],
+        ["norm/sulk_b.png", 700, "@pose"]
+      ],
+      "style": "soft"
+    },
+    "peek": {
+      "loop": [
+        ["norm/write_peek.png", 0, "@pose"]
+      ]
+    },
+    "wish": {
+      "loop": [
+        ["norm/wish.png", 0, "@pose"]
+      ]
+    }
+  },
+  "fx": {
+    "heart": {
+      "file": "fx/heart.png",
+      "scale": 1.3,
+      "palette": true
+    },
+    "heart_small": {
+      "file": "fx/heart_s.png",
+      "scale": 1.2,
+      "palette": true
+    },
+    "zed": {
+      "file": "fx/zed.png",
+      "scale": 1.5,
+      "palette": true
+    },
+    "note": {
+      "file": "fx/note.png",
+      "palette": true
+    },
+    "note2": {
+      "file": "fx/note2.png",
+      "palette": true
+    },
+    "sparkle_gold": {
+      "file": "fx/sparkle_gold.png",
+      "frames": 8,
+      "scale": 1.5,
+      "palette": true,
+      "every": 2
+    },
+    "glint": {
+      "file": "fx/glint.png",
+      "frames": 6,
+      "scale": 1.5,
+      "palette": true,
+      "every": 2
+    },
+    "petal": {
+      "file": "fx/petal.png",
+      "frames": 4,
+      "scale": 1.35,
+      "palette": true
+    },
+    "rose": {
+      "file": "fx/rose_petal.png",
+      "frames": 4,
+      "scale": 1.35,
+      "palette": true
+    },
+    "ribbon": {
+      "file": "fx/ribbon.png",
+      "frames": 6,
+      "scale": 1.6,
+      "palette": true
+    },
+    "drop": {
+      "file": "fx/drop.png",
+      "palette": true
+    },
+    "question": {
+      "file": "fx/mark_q.png",
+      "palette": true
+    },
+    "exclaim": {
+      "file": "fx/mark_ex.png",
+      "scale": 1.5,
+      "palette": true
+    }
+  }
+}

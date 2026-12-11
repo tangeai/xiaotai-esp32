@@ -288,7 +288,7 @@ class DependencyLockGate(unittest.TestCase):
                          "profiles/firmware-entry-defaults.json", "config/xiaotai.defaults", "fixture-contract.json",
                          *(f"scripts/{name}" for name in ("build.py", "xiaotai_build.py", "xiaotai_build_native.py",
                              "sdk_selection.py", "idf_environment.py", "flash_layout.py", "elf_static_memory.py",
-                             "image_trailer.py"))):
+                             "image_trailer.py", "launcher_package.py"))):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 (root / path).touch()
             (root / "boards/fixture/board.json").write_text('{"memory":{"external_ram":true}}', encoding="utf-8")

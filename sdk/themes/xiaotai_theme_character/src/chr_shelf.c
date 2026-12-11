@@ -66,9 +66,9 @@ uint32_t chr_image_end(const chr_medium_t *m)
 static bool on_demand(const chr_pack_t *pack, unsigned id)
 {
     for (unsigned slot = 0; slot < pack->slot_count; ++slot)
-        if ((slot < SL_POSE || slot >= SL_POSE + CHR_POSES) && chr_pack_slot(pack, slot) == id) return false;
-    for (unsigned slot = SL_POSE; slot < SL_POSE + CHR_POSES; ++slot)
-        if (chr_pack_slot(pack, slot) == id) return true;
+        if (!chr_pose_slot_is(slot) && chr_pack_slot(pack, slot) == id) return false;
+    for (unsigned slot = 0; slot < pack->slot_count; ++slot)
+        if (chr_pose_slot_is(slot) && chr_pack_slot(pack, slot) == id) return true;
     chr_frame_t frame;
     for (unsigned i = 0; chr_pack_frame(pack, i, &frame); ++i)
         if (frame.sprite == id || frame.under == id) return true;

@@ -7,6 +7,10 @@ downloads (version first, then the board and the image type):
 
   v<version>_<board>_merged.bin   bootloader, partition table and app merged
                                   from 0x0 up to the end of the last of them
+  v<version>_<board>.irisfw       instead, for a board whose own system installs XiaoTai
+                                  (board.json "launcher"): the build's install package
+                                  (scripts/launcher_package.py), the partition table and the
+                                  app; a merged image would overwrite that system
 
 <board> and the names a download page shows come from the board package: board.json
 "identity.release" gives "slug" (the board's key on a download page), "model" (the name
@@ -37,10 +41,12 @@ import re
 import struct
 import subprocess
 import sys
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import image_trailer  # noqa: E402
 from flash_layout import flash_layout  # noqa: E402
+import launcher_package  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(rc\.[1-9][0-9]*|dev))?")
@@ -289,6 +295,11 @@ def read_build(folder, version, commit):
     board_model = identity.get("profile_model") or record["board"]
     title = identity.get("title") or board_model
     names = release_names(identity.get("release"), board_manifest)
+    check(("launcher" in record) == ("launcher" in board),
+          f"{name}: {board_manifest} and the build disagree on the install package (\"launcher\"); "
+          "build again with scripts/build.py")
+    launcher = (read_launcher(folder, name, record["launcher"], app, files[sections["partition-table"]], app_offset)
+                if "launcher" in record else None)
 
     config = record.get("config", {})
     return {
@@ -297,10 +308,32 @@ def read_build(folder, version, commit):
         "title": title, "target": target, **names,
         "record": record, "args": args,
         "layout": layout, "files": files, "sections": sections, "elf": elf, "header": header, "desc": desc,
-        "partitions": table, "app_partition": owner, "source": source,
+        "partitions": table, "app_partition": owner, "source": source, "launcher": launcher,
         "partition_table_name": str(config.get("CONFIG_PARTITION_TABLE_CUSTOM_FILENAME")
                                     or config.get("CONFIG_PARTITION_TABLE_FILENAME") or "").strip('"') or None,
     }
+
+
+def read_launcher(folder, name, entry, app, table, app_offset):
+    """The build's install package (board.json "launcher"), checked to install exactly this build."""
+    path = folder / str(entry.get("file", ""))
+    check(path.is_file() and path.suffix == ".irisfw", f"{name}: no install package {entry.get('file')!r}")
+    data = path.read_bytes()
+    check(sha256(data) == entry.get("sha256"), f"{name}: {path.name} changed after the build")
+    try:
+        manifest = launcher_package.read(data)
+    except (ValueError, KeyError, TypeError, zipfile.BadZipFile) as error:
+        raise ReleaseError(f"{name}: {path.name}: {error}") from None
+    parts = {item["kind"]: item for item in manifest["components"]}
+    check(sorted(parts) == ["application", "partition_table"] and len(manifest["components"]) == 2,
+          f"{name}: {path.name} must carry the partition table and the app, nothing else")
+    application = parts["application"]
+    check(application["sha256"] == sha256(app) and application["target_offset"] == int(app_offset, 16),
+          f"{name}: {path.name} does not install this build's app at {app_offset}")
+    check(parts["partition_table"]["sha256"] == sha256(table.ljust(launcher_package.SECTOR, b"\xff")),
+          f"{name}: {path.name} does not carry this build's partition table")
+    return {"data": data, "package": manifest["schema"], "partition": entry.get("partition"),
+            "release": manifest["release"], "minimum_recovery_version": manifest["minimum_recovery_version"]}
 
 
 def merged(build):
@@ -333,8 +366,13 @@ def file_stem(build, version):
 def product_entry(build, level, version, written):
     record, layout, header = build["record"], build["layout"], build["header"]
     stem = file_stem(build, version)
-    full = merged(build)
-    files = {"merged": (f"{stem}_merged.bin", "0x0", full)}
+    launcher = build["launcher"]
+    if launcher:
+        # The board's own system and bootloader stay: the release is the package it installs.
+        full, files = None, {"package": (f"{stem}.irisfw", None, launcher["data"])}
+    else:
+        full = merged(build)
+        files = {"merged": (f"{stem}_merged.bin", "0x0", full)}
     if written.get("elf"):
         files["elf"] = (f"debug/{stem}.elf", None, build["elf"])
     entry_files = {}
@@ -344,7 +382,10 @@ def product_entry(build, level, version, written):
                              **({"offset": offset} if offset else {})}
     # GitHub rewrites non-ASCII attachment names, so the file keeps its ASCII name and the
     # release page shows this label (gh release create "<file>#<label>").
-    entry_files["merged"]["label"] = f"{build['model']} 固件 v{version}"
+    if launcher:
+        entry_files["package"]["label"] = f"{build['model']} 安装包 v{version}"
+    else:
+        entry_files["merged"]["label"] = f"{build['model']} 固件 v{version}"
     nvs = [row for row in build["partitions"] if row["subtype"] == "nvs"]
     settings = build["args"].get("flash_settings", {})
     idf = record.get("idf_identity", {})
@@ -368,7 +409,9 @@ def product_entry(build, level, version, written):
             "nvs": [{k: row[k] for k in ("label", "offset", "size")} for row in nvs],
             "partitions": build["partitions"],
         },
-        "full_image_erases_nvs": any(int(row["offset"], 16) < len(full) for row in nvs),
+        **({"launcher": {key: launcher[key] for key in ("package", "partition", "release",
+                                                        "minimum_recovery_version")}}
+           if launcher else {"full_image_erases_nvs": any(int(row["offset"], 16) < len(full) for row in nvs)}),
         "idf": {"line": record.get("idf_line"), "version": idf.get("version"), "commit": idf.get("git_commit"),
                 "app_reports": build["desc"]["idf"]},
         "tirtc_package": record.get("tirtc_package"),
@@ -408,15 +451,42 @@ def download_url(version, name):
     return f"{RELEASES}/download/v{version}/{name}"
 
 
+def package_section(product):
+    """How to install a launcher board's package with esptool: OTA data erased (the board then starts
+    XiaoTai), the partition table and the app written; the bootloader and the board's own system stay."""
+    table, launcher = product["partition_table"], product["launcher"]
+    package = product["files"]["package"]
+    folder = package["name"].removesuffix(".irisfw")
+    app = table["app"]
+    ota = next(row for row in table["partitions"] if row["type"] == "data" and row["subtype"] == "ota")
+    esptool = f"esptool --chip {product['target']} -p <串口>"
+    return [f"这块板出厂带自己的系统和引导程序，小钛装在它的应用分区 `{app['label']}`（`{app['offset']}`）。"
+            f"发的是安装包，{package['bytes'] / 1048576:.1f} MB，`{launcher['package']}` 格式的 ZIP，"
+            "里面只有分区表和小钛的应用镜像：板子自带的系统、引导程序和配网、绑定都不动。"
+            "不要从 `0x0` 写完整镜像，那会把板子自带的系统一起覆盖掉。", "",
+            "解开安装包，清掉 OTA 记录（板子就直接启动小钛），再写分区表和应用：", "",
+            "```bash", f"python -m zipfile -e {package['name']} {folder}",
+            f"{esptool} --after no-reset erase-region {ota['offset']} {ota['size']:#x}",
+            f"{esptool} --before no-reset --after watchdog-reset -b 460800 write-flash "
+            f"{launcher_package.PARTITION_TABLE_OFFSET:#x} {folder}/{launcher_package.TABLE_FILE} "
+            f"{app['offset']} {folder}/{launcher_package.APPLICATION_FILE}", "```", ""]
+
+
 def flashing_guide(manifest):
+    packages = [product["model"] for product in manifest["products"] if "package" in product["files"]]
+    first = []
+    if len(packages) < len(manifest["products"]):
+        first += ["每块开发板一个完整镜像，文件名是 `v<版本>_<开发板>_merged.bin`。"
+                  "从 `0x0` 开始写，会清掉配网和绑定，写完要重新配网、重新绑定。", ""]
+    if packages:
+        first += ["出厂带自己系统的开发板（" + "、".join(packages) + "）发的是安装包 `v<版本>_<开发板>.irisfw`，"
+                  "只装分区表和小钛，不动板子自带的系统，也不清配网和绑定，装法见那块板的一节。", ""]
     web = ("不想装 Python 的话，最省事的是用 Chrome 或 Edge 打开小钛网页烧录工具 "
            f"{WEB_FLASHER} ，选开发板和版本直接写入；也可以用乐鑫的网页烧录工具 esptool-js。"
            if not prerelease(manifest["version"]) else
            "不想装 Python 的话，用 Chrome 或 Edge 打开乐鑫的网页烧录工具 esptool-js。")
     out = [f"# 小钛 v{manifest['version']} 烧录说明", "",
-           "## 先看这一条", "",
-           "每块开发板一个完整镜像，文件名是 `v<版本>_<开发板>_merged.bin`。"
-           "从 `0x0` 开始写，会清掉配网和绑定，写完要重新配网、重新绑定。", "",
+           "## 先看这一条", "", *first,
            web + "步骤见仓库里的 `docs/快速开始.md`（“烧录”一节）。下面是命令行的做法。", "",
            "## 准备", "",
            "1. 安装 esptool：`pip install -U esptool`。下面的命令是 esptool 5 的写法；esptool 4 把 `write-flash` 写成 `write_flash`，也不认识 ESP32-S31。",
@@ -427,11 +497,14 @@ def flashing_guide(manifest):
         files = product["files"]
         port = "<串口>"
         flash = f"esptool --chip {product['target']} -p {port} -b 460800 write-flash"
+        about = (f"型号 {product['board_model']}，产品 `{product['name']}`，板卡 `{product['board']}`，芯片 {product['target']}"
+                 f"（芯片版本 {product['chip_revision']['min']} 到 {product['chip_revision']['max']}），"
+                 f"Flash {product['flash']['size']}。")
+        if "package" in files:
+            out += [f"## {product['model']}", "", about, "", *package_section(product)]
+            continue
         out += [f"## {product['model']}", "",
-                f"型号 {product['board_model']}，产品 `{product['name']}`，板卡 `{product['board']}`，芯片 {product['target']}"
-                f"（芯片版本 {product['chip_revision']['min']} 到 {product['chip_revision']['max']}），"
-                f"Flash {product['flash']['size']}。"
-                f"镜像 {files['merged']['bytes'] / 1048576:.1f} MB，{erase_note(product)}：", "",
+                about + f"镜像 {files['merged']['bytes'] / 1048576:.1f} MB，{erase_note(product)}：", "",
                 "```bash", f"{flash} 0x0 {files['merged']['name']}", "```", ""]
     out += ["## 烧完以后", "",
             "命令最后出现 `Hash of data verified.` 才算写入并核对成功，进度到 100% 不算。"
@@ -459,15 +532,20 @@ def release_notes(manifest, changes):
     if not prerelease(version):
         out += [f"也可以不下载文件：用 Chrome 或 Edge 打开[小钛网页烧录工具]({WEB_FLASHER})，连上开发板，选这块板和版本直接烧录。", ""]
     out += [
-            "| 开发板 | 型号 | 芯片 | ESP-IDF | 完整镜像 | 大小 |",
+            "| 开发板 | 型号 | 芯片 | ESP-IDF | 固件文件 | 大小 |",
             "| --- | --- | --- | --- | --- | --- |"]
+    kinds = set()
     for product in manifest["products"]:
-        merged_file = product["files"]["merged"]
+        kind = "package" if "package" in product["files"] else "merged"
+        kinds.add(kind)
+        image = product["files"][kind]
         out.append(f"| {product['model']} | {product['board_model']} | {product['target']} | "
                    f"{product['idf']['version'] or product['idf']['line']} | "
-                   f"[`{merged_file['name']}`]({download_url(version, merged_file['name'])}) | "
-                   f"{merged_file['bytes'] / 1048576:.1f} MB |")
-    out += ["", "完整镜像从 `0x0` 写入，会清掉配网和绑定，烧录方法和注意事项见 "
+                   f"[`{image['name']}`]({download_url(version, image['name'])}) | "
+                   f"{image['bytes'] / 1048576:.1f} MB |")
+    how = (["完整镜像从 `0x0` 写入，会清掉配网和绑定"] if "merged" in kinds else []) +           (["`.irisfw` 是出厂带自己系统的开发板的安装包，只装分区表和小钛，不动那套系统，也不清配网和绑定"]
+           if "package" in kinds else [])
+    out += ["", "；".join(how) + "，烧录方法和注意事项见 "
             f"`{guide_name(manifest['version'])}`（烧录说明），文件校验和见 `SHA256SUMS.txt`。",
             f"源码提交 `{manifest['source']['commit']}`。", "",
             "## English", ""]
@@ -479,6 +557,9 @@ def release_notes(manifest, changes):
                f"[XiaoTai Web Flasher]({WEB_FLASHER}), or with esptool as described in "
                if not prerelease(version) else "Flash it with esptool-js or esptool as described in ")
             + f"`{guide_name(version)}`. The changes are described in Chinese above.", ""]
+    if "package" in kinds:
+        out[-2:-1] = [out[-2] + " A board that comes with a system of its own gets an installer package (`.irisfw`) "
+                      "instead: it writes only the partition table and XiaoTai, and keeps that system, Wi-Fi and binding."]
     return "\n".join(out)
 
 
@@ -567,8 +648,9 @@ def main(argv=None):
         print(f"Release check failed: {error}", file=sys.stderr)
         return 1
     for product in manifest["products"]:
+        image = product["files"].get("merged") or product["files"]["package"]
         print(f"{product['name']} (ESP-IDF {product['idf']['version']}): level {product['level']}, "
-              f"{product['files']['merged']['name']} "
+              f"{image['name']} "
               f"({product['source_check']['inputs_matched']} source inputs match {manifest['source']['commit'][:12]})")
     print(f"Wrote {args.out}")
     return 0

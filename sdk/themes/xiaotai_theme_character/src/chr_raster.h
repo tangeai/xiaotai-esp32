@@ -114,6 +114,10 @@ uint32_t chr_pack_head(const void *fixed, uint32_t *total);
 bool chr_pack_place(const chr_pack_t *pack, unsigned id, uint32_t *start, uint32_t *length);
 /* Whether these are the bytes of that sprite: their checksum, and rows that stay inside them. */
 bool chr_pack_intact(const chr_pack_t *pack, unsigned id, const uint8_t *bytes);
+/* A change of colour for every picture of the pack that is drawn (her light in her room, chr_room.c): each channel of
+ * an RGB565 word through its own table, the result already in its place in the word (32 entries for red, 64 for
+ * green, 32 for blue); NULL: none. Changed only between frames. */
+extern const uint16_t *chr_tint;
 /* zlib's CRC-32, continued from `crc` (0 to begin). */
 uint32_t chr_crc32(uint32_t crc, const void *data, size_t size);
 /* Where sprite `id` sits relative to the anchor of the figure (bottom centre). */

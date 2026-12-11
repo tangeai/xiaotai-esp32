@@ -212,6 +212,17 @@ typedef struct {
      * need escaping in JSON); anything else is XIAOTAI_ERR_INVALID_ARG. */
     const char *chip_model;
     const char *board_model;
+    /* "hardware.hw_rev": the board's hardware revision, from the board
+     * package ("@board.identity.revision"), sent verbatim inside the hardware
+     * object (so only with the two models). Same characters, 1..32 of them
+     * (the server's limit). NULL: left out, the server keeps what it has. */
+    const char *hw_rev;
+    /* Top-level "firmware_family": the source of the running firmware, the
+     * same text for every product built from one source; the platform keeps
+     * firmware lines on one board apart by it (case matters). Same
+     * characters, 1..128 of them. NULL: left out, the server keeps what it
+     * has. */
+    const char *firmware_family;
 
     /* Wait before a failed session step (clock, discovery, login) is tried
      * again. Default 5000. XIAOTAI_PLATFORM_NO_RETRY: stay paused until
@@ -280,8 +291,9 @@ typedef struct {
      * missing or 50000. */
     uint8_t profile_attempts;
     bool profile_retry_business_errors;
-    /* Leave "firmware_version" out of the profile document (devices whose
-     * deployed firmware never sent it). Default false: it is sent. */
+    /* Leave "firmware_version" and "build_number" out of the profile document
+     * (devices whose deployed firmware never sent them). Default false: they
+     * are sent as xiaotai_platform_firmware_version() derives them. */
     bool profile_omit_firmware_version;
     /* Wait for an external readiness owner before submitting the profile.
      * Default false; a product can retain its transport-before-profile order. */
@@ -977,9 +989,13 @@ xiaotai_err_t xiaotai_platform_gate_open(uint32_t ticket);
 
 /* The profile tells the server what this device can do, one object per scene
  * ("stream", "call", "voip", …). Each scene belongs to the module that
- * implements it; the platform core adds the hardware object and the firmware
- * version (unless configured out), sends the document after every ONLINE,
- * and retries it (profile_attempts). The server
+ * implements it; the platform core adds the hardware object, the firmware
+ * family, version and build number (the last two unless configured out;
+ * see xiaotai_platform_firmware_version), sends the document after every ONLINE,
+ * and retries it (profile_attempts). A server older than hw_rev,
+ * firmware_family and build_number refuses the whole document with HTTP 400;
+ * the platform then resends it at once without those three and keeps them
+ * out until deinit (logged once as "profile lean"). The server
  * replaces a scene as a whole, so a scene writer always writes its complete
  * object. Writers run at report time, and the first report follows the first
  * ONLINE, which comes after start(), when every module's init() registered
@@ -1055,6 +1071,28 @@ void xiaotai_platform_profile_refresh(void);
  * unless profile_requires_ready. False postpones unsent reports without
  * reserving an exchange; admitted HTTP still finishes normally. */
 void xiaotai_platform_profile_ready(bool ready);
+
+/* The profile's "firmware_version" and "build_number". The server keeps a
+ * version only as "X.Y.Z" (decimal, no leading zeros) and tells the builds
+ * of one X.Y.Z apart by the build number, larger being later. The firmware's
+ * version (xiaotai_firmware().version) is "X.Y.Z", "X.Y.Z-rc.N" or
+ * "X.Y.Z-dev"; the build number orders the builds of one X.Y.Z as those
+ * versions order: -dev XIAOTAI_PLATFORM_BUILD_DEV, -rc.N N (1..999), the
+ * release XIAOTAI_PLATFORM_BUILD_RELEASE. */
+#define XIAOTAI_PLATFORM_BUILD_DEV 0U
+#define XIAOTAI_PLATFORM_BUILD_RELEASE 1000U
+#define XIAOTAI_PLATFORM_VERSION_MAX 32U
+typedef enum {
+    XIAOTAI_PLATFORM_VERSION_NONE,  /* not "X.Y.Z…" (or too long): neither field is sent */
+    XIAOTAI_PLATFORM_VERSION_CORE,  /* "X.Y.Z" with another suffix: the version only */
+    XIAOTAI_PLATFORM_VERSION_BUILD, /* the version and its build number */
+} xiaotai_platform_version_t;
+
+/* [any] Split version into the "X.Y.Z" written to core (capacity at least
+ * XIAOTAI_PLATFORM_VERSION_MAX) and the build number. core and *build are
+ * set only for what the result says is there. */
+xiaotai_platform_version_t xiaotai_platform_firmware_version(const char *version, char *core, size_t capacity,
+                                                             uint32_t *build);
 
 /* -------------------------------------------------------------- environment */
 

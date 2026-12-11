@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Data that rides behind an application image, in the same file.
 
-    python3 scripts/image_trailer.py attach <application.bin> <data> [--record <image_trailer.json>]
+    python3 scripts/image_trailer.py attach <application.bin> <data> [<data>...] [--record <image_trailer.json>]
     python3 scripts/image_trailer.py show <application.bin>
 
 A chip that runs from external RAM copies all the code and constants an image
@@ -18,7 +18,9 @@ attached before.
 
 The firmware finds the data the same way this script places it: from the
 image's headers. What the data is, how long it is and whether it is whole is
-for its own format to say.
+for its own format to say. Several files follow one another, each from the
+next 4 KB boundary of the data: the firmware finds one behind the other by
+the length the one before it gives.
 """
 import argparse
 import hashlib
@@ -27,6 +29,7 @@ from pathlib import Path
 import struct
 
 PAGE = 0x10000
+ALIGN = 0x1000          # several files: each from a boundary of this within the data
 HEADER = 24             # esp_image_header_t
 
 
@@ -51,6 +54,14 @@ def image_length(data):
 
 def trailer_offset(length):
     return (length + PAGE - 1) // PAGE * PAGE
+
+
+def joined(parts):
+    """Several files behind one another, each from the next ALIGN boundary of the data."""
+    out = b""
+    for part in parts:
+        out += b"\xff" * (-len(out) % ALIGN) + part
+    return out
 
 
 def attached(image, data):
@@ -89,7 +100,7 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     attach = commands.add_parser("attach")
     attach.add_argument("image", type=Path)
-    attach.add_argument("data", type=Path)
+    attach.add_argument("data", type=Path, nargs="+")
     attach.add_argument("--record", type=Path)
     show = commands.add_parser("show")
     show.add_argument("image", type=Path)
@@ -99,10 +110,10 @@ def main(argv=None):
         if args.command == "show":
             print(json.dumps(describe(image, None), indent=2))
             return
-        out = attached(image, args.data.read_bytes())
+        out = attached(image, joined([path.read_bytes() for path in args.data]))
         if out != image:
             args.image.write_bytes(out)
-        record = describe(out, args.data.name)
+        record = describe(out, "+".join(path.name for path in args.data))
         if args.record:
             args.record.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     except (ValueError, OSError) as error:

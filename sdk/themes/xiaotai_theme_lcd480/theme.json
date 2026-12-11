@@ -4,5 +4,5 @@
   "needs": ["display"],
   "start": false,
   "options": {"UI_LVGL": true},
-  "display": {"pixel": ["rgb565"], "width": [480, 65535], "height": [320, 65535]}
+  "display": {"pixel": ["rgb565"], "width": [480, 65535], "height": [320, 65535], "shape": ["landscape"]}
 }

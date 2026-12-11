@@ -13,13 +13,39 @@
 #include "kv_backend.h"
 #include "xiaotai/framework.h"
 #include "xiaotai/port/kv.h"
+#include "xiaotai/port/os.h"
 #include "xiaotai_kv_host.h"
 #include "xiaotai_net_host.h"
 
 #define SPACE "wifi_test"
 #define WAIT 2000U
 
-static const xiaotai_network_t wifi = {.desc.kind = XIAOTAI_NETWORK_WIFI};
+/* External RAM, for the launcher case: the framework owner's stack is then PSRAM, as on a device. */
+static atomic_bool external_ram;
+bool __wrap_xiaotai_mem_has_external(void);
+bool __wrap_xiaotai_mem_has_external(void) { return atomic_load(&external_ram); }
+
+/* The network a launcher keeps (xiaotai_network_t.launcher_network): none by default. */
+static struct {
+    const char *ssid, *password;
+    xiaotai_err_t result;
+    atomic_uint calls;
+} launcher = {.result = XIAOTAI_ERR_NOT_FOUND};
+
+static xiaotai_err_t launcher_network(void *self, char *ssid, size_t ssid_capacity, char *password,
+                                      size_t password_capacity)
+{
+    assert(!self && ssid_capacity == 33 && password_capacity == 65);
+    /* It reads flash on a device: never from the framework owner, whose stack may be PSRAM. */
+    assert(xiaotai_require_internal_stack("launcher network") == XIAOTAI_OK);
+    atomic_fetch_add(&launcher.calls, 1);
+    if (launcher.result != XIAOTAI_OK) return launcher.result;
+    snprintf(ssid, ssid_capacity, "%s", launcher.ssid);
+    snprintf(password, password_capacity, "%s", launcher.password);
+    return XIAOTAI_OK;
+}
+
+static const xiaotai_network_t wifi = {.desc.kind = XIAOTAI_NETWORK_WIFI, .launcher_network = launcher_network};
 static const xiaotai_module_t engine = {.name = "net", .init = xiaotai_engine_net_init,
     .start = xiaotai_engine_net_start};
 static const xiaotai_module_t *const modules[] = {&engine};
@@ -534,6 +560,70 @@ static void incompatible_history(unsigned variant)
     stop();
 }
 
+static void launcher_as(const char *ssid, const char *password, xiaotai_err_t result)
+{
+    launcher.ssid = ssid;
+    launcher.password = password;
+    launcher.result = result;
+    atomic_store(&launcher.calls, 0);
+}
+
+/* Nothing joined, nothing reported saved, and the launcher was asked once. */
+static void launcher_unused(void)
+{
+    start(XIAOTAI_NET_STORE_RECORD, 4, false);
+    assert(!xiaotai_net_has_saved_credentials() && atomic_load(&launcher.calls) == 1);
+    assert(!token_for("", 0));
+    stop();
+}
+
+static void launcher_fallback(void)
+{
+    static const xiaotai_net_credentials_t vibe = {.ssid = "vibe-ap", .password = "vibe-password"};
+    atomic_store(&external_ram, true);
+    /* Nothing stored: the launcher's network is joined, and never saved as ours. */
+    launcher_as(vibe.ssid, vibe.password, XIAOTAI_OK);
+    start(XIAOTAI_NET_STORE_RECORD, 4, false);
+    assert(xiaotai_net_has_saved_credentials() && atomic_load(&launcher.calls) == 1);
+    assert(token_for(vibe.ssid, 1));
+    read_credentials(XIAOTAI_ERR_NOT_FOUND, NULL);
+    char ssid[33];
+    assert(xiaotai_kv_get_str(SPACE, "ssid", ssid, sizeof(ssid), WAIT) == XIAOTAI_ERR_NOT_FOUND);
+    /* A network provisioned here is saved and used from then on. */
+    const xiaotai_net_credentials_t own = fixture('o', 12);
+    assert(xiaotai_net_set_credentials(&own) == XIAOTAI_OK);
+    read_credentials(XIAOTAI_OK, &own);
+    stop();
+
+    /* Our own stored network wins; the launcher is not even asked. */
+    const xiaotai_net_credentials_t a = fixture('a', 8);
+    assert(xiaotai_kv_set_str(SPACE, "ssid", a.ssid, WAIT) == XIAOTAI_OK);
+    assert(xiaotai_kv_set_str(SPACE, "password", a.password, WAIT) == XIAOTAI_OK);
+    launcher_as(vibe.ssid, vibe.password, XIAOTAI_OK);
+    start(XIAOTAI_NET_STORE_RECORD, 4, false);
+    assert(xiaotai_net_has_saved_credentials() && atomic_load(&launcher.calls) == 0);
+    assert(token_for(a.ssid, 1));
+    stop();
+
+    /* None kept, a read error, a password too short to join: provisioning as before. */
+    launcher_as(NULL, NULL, XIAOTAI_ERR_NOT_FOUND);
+    launcher_unused();
+    launcher_as(vibe.ssid, vibe.password, XIAOTAI_FAIL);
+    launcher_unused();
+    launcher_as(vibe.ssid, "short", XIAOTAI_OK);
+    launcher_unused();
+
+    /* A requested provisioning boot does not fall back to it. */
+    assert(xiaotai_kv_set_u8(SPACE, "provision", 1, WAIT) == XIAOTAI_OK);
+    launcher_as(vibe.ssid, vibe.password, XIAOTAI_OK);
+    start(XIAOTAI_NET_STORE_RECORD, 4, false);
+    assert(!xiaotai_net_has_saved_credentials() && atomic_load(&launcher.calls) == 0);
+    stop();
+    launcher_as(NULL, NULL, XIAOTAI_ERR_NOT_FOUND);
+    atomic_store(&external_ram, false);
+    puts("launcher network: used only while nothing is stored, never saved, provisioning boot and bad values skip it");
+}
+
 int main(int argc, char **argv)
 {
     assert(xiaotai_kv_init() == XIAOTAI_OK);
@@ -543,6 +633,7 @@ int main(int argc, char **argv)
     } else if (!strcmp(argv[1], "plain")) plain();
     else if (!strcmp(argv[1], "serial")) serial();
     else if (!strcmp(argv[1], "timeout")) timeout();
+    else if (!strcmp(argv[1], "launcher")) launcher_fallback();
     else if (!strcmp(argv[1], "history")) history_record(4);
     else if (!strcmp(argv[1], "history_492")) history_record(5);
     else if (!strcmp(argv[1], "legacy_failures")) record_failures();

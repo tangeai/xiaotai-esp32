@@ -96,6 +96,23 @@ typedef struct {
 xiaotai_err_t xiaotai_line_gpio_output(const xiaotai_gpio_config_t *config, xiaotai_line_t *line);
 xiaotai_err_t xiaotai_line_gpio_input(const xiaotai_gpio_config_t *config, xiaotai_line_t *line);
 
+/* A pin that enables a supply rail with a soft start: turning the line on
+ * ramps a PWM on the pin from inactive to fully active over ramp_ms (in 2 ms
+ * steps, longer where the system tick is coarser), so the rail's inrush stays
+ * small, then holds the pin at the active level as a plain output; turning it
+ * off drives the inactive level at once. The PWM timer and channel are used
+ * only during the ramp. */
+typedef struct {
+    xiaotai_gpio_config_t gpio; /* initially_active is ignored: the line starts off */
+    uint8_t timer, channel;
+    uint32_t hz;                /* PWM frequency of the ramp */
+    uint16_t ramp_ms;           /* 0: switch at once */
+} xiaotai_soft_start_config_t;
+
+/* [board] Sets the pin up as an output at its inactive level. The line object
+ * is allocated once (XIAOTAI_MEM_INTERNAL) and never freed. */
+xiaotai_err_t xiaotai_line_gpio_soft_start(const xiaotai_soft_start_config_t *config, xiaotai_line_t *line);
+
 /* [any] Whether the chip's one-time fuse gives the flash supply pin (VDD_SPI)
  * to GPIO use. A programmed fuse never changes, so a board made in two
  * wirings - one using that pin as a GPIO, one powering the flash from it -

@@ -81,9 +81,24 @@ void *heap_caps_calloc_prefer(size_t n, size_t size, size_t tries, ...)
     return heap_caps_malloc_prefer(n * size, tries, first, second);
 }
 void heap_caps_free(void *p) { assert(p == &int_value || p == &rtc_value || p == &ps_value); }
+static unsigned monitor_starts;
+esp_err_t heap_caps_monitor_local_minimum_free_size_start(void)
+{
+    ++monitor_starts;
+    return ESP_OK;
+}
 
 int main(void)
 {
+    /* Only boards whose platform reserves an internal pool after start-up
+     * restart the lows, and only once however often it is called. */
+    xiaotai_mem_watermarks_start();
+    xiaotai_mem_watermarks_start();
+#if defined(CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL) && CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL
+    assert(monitor_starts == 1);
+#else
+    assert(monitor_starts == 0);
+#endif
     rtc_space = true;
 #if RTC_BULK
     assert(xiaotai_mem_alloc(XIAOTAI_MEM_BULK, 16) == &rtc_value && selected == MALLOC_CAP_RTCRAM);

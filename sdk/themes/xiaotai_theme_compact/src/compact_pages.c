@@ -257,14 +257,70 @@ static void bottom_row(cp_layer_t *l, const xiaotai_view_t *v, bool talk)
             lv_obj_set_size(b, cp_px(s, 68), cp_px(s, 68));
         } else if (where == SPOT_ROUND) {
             (void)cp_round(&l->action[i], l, l->footer, (uint16_t)i, cp_px(s, talk ? 72 : 68));
+            if (!l->figure) continue;
+            /* Over her dress the word under the circle needs a ground of its own. */
+            lv_obj_t *word = l->action[i].label;
+            lv_obj_set_style_bg_color(word, lv_color_hex(CP_BLACK), 0);
+            lv_obj_set_style_bg_opa(word, LV_OPA_70, 0);
+            lv_obj_set_style_radius(word, cp_px(s, 10), 0);
+            lv_obj_set_style_pad_hor(word, cp_px(s, 8), 0);
+            lv_obj_set_style_pad_ver(word, cp_px(s, 2), 0);
         }
     }
+}
+
+/* The character (an actor of the colour theme kit) in place of the orb: her
+ * widget fills the page under everything else, a tap on her is the orb's
+ * action, the time moves up into the status row and the words sit on a dark
+ * ground over her. False when she has no widget for this page. */
+static bool figure_build(cp_layer_t *l, const xiaotai_view_t *v, bool talk)
+{
+    cp_state_t *s = l->s;
+    const xiaotai_theme_lcd_stage_t stage = {(uint16_t)s->width, (uint16_t)s->height, false};
+    l->figure = s->actor->build(s->actor_state, l->root, &stage);
+    if (!l->figure) return false;
+    cp_show(l->figure, false);   /* until her first frame */
+    const xiaotai_ui_rect_t area = s->actor->hit(s->actor_state);
+    l->figure_tap = cp_obj(l->root, NULL);
+    place(l->figure_tap, area.x, area.y, area.width, area.height);
+    for (size_t i = 0; i < v->action_count && i < XIAOTAI_VIEW_ACTIONS_MAX; ++i) {
+        if (spot(v, &v->actions[i], l->index) != SPOT_ORB) continue;
+        cp_bind(&l->action[i], l, l->figure_tap, XIAOTAI_UI_ELEMENT_ACTION, (uint16_t)i);
+        break;
+    }
+    status_row(l, v);
+    if (!talk) {
+        l->clock = cp_label(l->header, &s->st.muted);
+        lv_obj_move_to_index(l->clock, 3);   /* after the dot, the title and the state */
+    }
+    l->note = cp_obj(l->root, NULL);
+    if (talk) {
+        /* Two whole lines of speech over her waist, above the buttons. */
+        const int32_t two = 2 * lv_font_get_line_height(s->text) + cp_px(s, 12);
+        place(l->note, cp_px(s, 14), cp_px(s, 332) - two, s->width - 2 * cp_px(s, 14), two);
+    } else {
+        /* The hint between the corner buttons. */
+        const int32_t side = cp_px(s, 26) + cp_px(s, 68) + cp_px(s, 8), high = cp_px(s, 68);
+        place(l->note, side, s->height - cp_px(s, 14) - high, s->width - 2 * side, high);
+    }
+    l->text = cp_label(l->note, talk ? &s->st.title : &s->st.muted);
+    if (talk) lv_obj_set_width(l->text, lv_pct(100));
+    else lv_obj_set_style_max_width(l->text, lv_pct(100), 0);
+    lv_obj_set_style_text_align(l->text, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_line_space(l->text, cp_px(s, 4), 0);
+    lv_obj_set_style_bg_color(l->text, lv_color_hex(CP_BLACK), 0);
+    lv_obj_set_style_radius(l->text, cp_px(s, 14), 0);
+    lv_obj_set_style_pad_hor(l->text, cp_px(s, 12), 0);
+    lv_obj_set_style_pad_ver(l->text, cp_px(s, 4), 0);
+    bottom_row(l, v, talk);
+    return true;
 }
 
 static void home_build(cp_layer_t *l, const xiaotai_view_t *v)
 {
     cp_state_t *s = l->s;
     const bool talk = talking(v);
+    if (s->actor && figure_build(l, v, talk)) return;
     status_row(l, v);
     if (!talk) {
         l->clock = cp_label(l->root, NULL);
@@ -326,12 +382,15 @@ static void caption_update(cp_layer_t *l, const xiaotai_view_t *v)
      * them): its time, when the view says it, shared out among its pages. */
     xiaotai_theme_lcd_caption_set(&l->caption, l->text, v->text, lv_obj_get_style_width(l->note, 0),
                                   lv_obj_get_style_height(l->note, 0),
-                                  talk ? XIAOTAI_THEME_LCD_CAPTION_MIDDLE : XIAOTAI_THEME_LCD_CAPTION_TOP,
+                                  talk || l->figure ? XIAOTAI_THEME_LCD_CAPTION_MIDDLE : XIAOTAI_THEME_LCD_CAPTION_TOP,
                                   words ? v->duration_ms : 0U);
+    /* Over her, words get a ground of their own, for as long as there are any. */
+    if (l->figure) lv_obj_set_style_bg_opa(l->text, cp_some(v->text) ? LV_OPA_70 : LV_OPA_TRANSP, 0);
 }
 
 static void orb_update(cp_layer_t *l, const xiaotai_view_t *v)
 {
+    if (!l->orb) return;
     bool enabled = true;
     for (size_t i = 0; i < v->action_count && i < XIAOTAI_VIEW_ACTIONS_MAX; ++i)
         if (l->action[i].obj == l->orb) enabled = action_enabled(&v->actions[i]);
@@ -362,6 +421,7 @@ static void home_update(cp_layer_t *l, const xiaotai_ui_layer_t *layer, const xi
     if (changed & (XIAOTAI_CHANGED_TITLE | XIAOTAI_CHANGED_INDICATORS | XIAOTAI_CHANGED_ACTIONS)) status_update(l, v);
     if (l->clock && (changed || scene->clock_changed)) clock_text(&scene->clock, l->clock, NULL, l->date);
     if (changed & (XIAOTAI_CHANGED_EMOTION | XIAOTAI_CHANGED_ACTIONS)) orb_update(l, v);
+    if (l->figure && (changed & XIAOTAI_CHANGED_EMOTION)) l->s->actor->set(l->s->actor_state, v, scene->now_ms);
     if (changed & (XIAOTAI_CHANGED_TEXT | XIAOTAI_CHANGED_EMOTION)) caption_update(l, v);
     if (changed & XIAOTAI_CHANGED_ACTIONS) actions_update(l, v);
 }
@@ -441,7 +501,8 @@ static void call_build(cp_layer_t *l, const xiaotai_view_t *v)
     l->avatar_text = cp_label(l->avatar, &s->st.title);
     lv_obj_center(l->avatar_text);
     l->status = cp_label(l->root, &s->st.title);   /* the peer */
-    lv_obj_set_width(l->status, s->width - 2 * cp_px(s, 24));
+    /* One line: a dotted label only cuts when its height is fixed, else a long name wraps into the line below. */
+    lv_obj_set_size(l->status, s->width - 2 * cp_px(s, 24), lv_font_get_line_height(s->text));
     lv_obj_set_style_text_align(l->status, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(l->status, LV_LABEL_LONG_DOT);
     lv_obj_align(l->status, LV_ALIGN_TOP_MID, 0, cp_px(s, 210));

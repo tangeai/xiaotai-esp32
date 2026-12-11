@@ -405,6 +405,7 @@ uint32_t xiaotai_theme_lcd_tick(void *state, uint32_t now_ms)
     const uint32_t face = lcd_face_live_tick(s, now_ms);
     const uint32_t clock = s->asleep ? 0 : lcd_clock_tick(s->layers[XIAOTAI_LAYER_PAGE].desk, now_ms);
     lcd_layer_t *page = &s->layers[XIAOTAI_LAYER_PAGE];
+    if (!s->asleep) lcd_home_lines(s, page);
     const uint32_t caption = page->words ? xiaotai_theme_lcd_caption_tick(&page->caption, page->body, now_ms) : 0;
     uint32_t next = face;
     if (caption && (!next || caption < next)) next = caption;
@@ -420,6 +421,18 @@ void xiaotai_theme_lcd_sleep(void *state, bool asleep)
     s->asleep = asleep;
     if (asleep) lcd_face_live_pause(s);
     lcd_face_live_sleep(s, asleep);
+}
+
+uint32_t xiaotai_theme_lcd_farewell(void *state, bool begins, uint32_t *fade_ms)
+{
+    lcd_state_t *s = state;
+    return s ? lcd_face_live_farewell(s, begins, fade_ms) : 0;
+}
+
+uint32_t xiaotai_theme_lcd_sleep_sooner(void *state)
+{
+    lcd_state_t *s = state;
+    return s ? lcd_face_live_sleep_sooner(s) : 0;
 }
 
 size_t xiaotai_theme_lcd_controls(void *state, xiaotai_ui_control_t *out, size_t capacity)

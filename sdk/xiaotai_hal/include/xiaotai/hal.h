@@ -697,6 +697,21 @@ typedef struct xiaotai_network {
         = nullptr
 #endif
         ;
+    /* [engine] The network a launcher keeps for the applications it starts
+     * (xiaotai/parts/launcher.h): the system the device boots into before
+     * this application, which installed it. Read once a boot on the
+     * engine's worker (internal stack: it may read flash) when the driver
+     * first started, never changed and never stored by the engine: it is used while this
+     * application has no network stored of its own, so a network chosen there
+     * later is followed too. ssid and password come back NUL-terminated,
+     * password "" for an open network. XIAOTAI_ERR_NOT_FOUND when the launcher
+     * keeps none. NULL: the device has no launcher. */
+    xiaotai_err_t (*launcher_network)(void *self, char *ssid, size_t ssid_capacity, char *password,
+                                      size_t password_capacity)
+#ifdef __cplusplus
+        = nullptr
+#endif
+        ;
 } xiaotai_network_t;
 
 /* ------------------------------------------------------------- measurement */

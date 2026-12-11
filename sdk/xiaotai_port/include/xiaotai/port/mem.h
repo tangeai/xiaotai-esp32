@@ -43,7 +43,11 @@ typedef enum {
 typedef struct {
     size_t total;
     size_t free;
-    size_t minimum_free;       /* lowest free since boot, kept by the platform */
+    /* Lowest free, kept by the platform for each heap of the region and added
+     * up over them (each heap's low may come at a different time, so this is
+     * at most the region's real low). Counted from boot, or from
+     * xiaotai_mem_watermarks_start() where that call restarts the records. */
+    size_t minimum_free;
     size_t largest_block;      /* largest free block now */
     /* Smallest largest_block seen by xiaotai_mem_sample() and by this call;
      * equals largest_block when nothing was sampled. */
@@ -74,6 +78,20 @@ void xiaotai_mem_stats(xiaotai_mem_kind_t kind, xiaotai_mem_stats_t *stats);
  * xiaotai_mem_stats. Whoever wants watermarks calls it periodically from a
  * background task; it walks the heap. */
 void xiaotai_mem_sample(void);
+/* [any] Restarts the platform's per-heap lowest-free records (minimum_free of
+ * xiaotai_mem_stats and xiaotai_mem_rtc_stats) from now. xiaotai_start() calls
+ * it first, once per boot; later calls do nothing.
+ *
+ * Why: on ESP-IDF boards with external RAM the platform sets aside an
+ * internal, DMA-capable pool for internal-only requests
+ * (CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL), carving it out of main RAM after
+ * its own start-up, and records that heap's lowest free as 0 from the start.
+ * Requests use up main RAM before they reach the pool, so main RAM's own low
+ * is near 0 too, and INTERNAL and DMA minimum_free read a few hundred bytes
+ * while over 100 KB stays free. Restarted after the pool exists, each heap's
+ * low is real. Where the platform has no such pool, and on the host, it does
+ * nothing. */
+void xiaotai_mem_watermarks_start(void);
 
 typedef struct {
     size_t free;

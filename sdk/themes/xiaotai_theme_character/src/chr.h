@@ -103,6 +103,16 @@ typedef enum {
     /* Pictures a flat figure may bring; a layered one shows these with its face alone. */
     CHR_GESTURE_LAUGH, CHR_GESTURE_NOD, CHR_GESTURE_TILT, CHR_GESTURE_LISTEN, CHR_GESTURE_SURPRISE,
     CHR_GESTURE_HEART, CHR_GESTURE_PET,
+    /* Pictures of her at her desk (a figure in her room): a bow, a lock of hair put behind her ear, rubbing her eyes
+     * awake, caught napping, a yawn behind her hand. Only a scene asks for them (chr_direct()). */
+    CHR_GESTURE_BOW, CHR_GESTURE_TUCK, CHR_GESTURE_RUB, CHR_GESTURE_CAUGHT, CHR_GESTURE_YAWN,
+    /* Her own time at her desk: reading, looking up from her book, writing, chin on her hand, looking out of the window,
+     * at the lamp; a cup of tea (held low, lifted, blown on, sipped, the breath out, looking out with it, held out to
+     * you); a card held up, a notebook hugged; writing, her eyes come up to you for a moment; a wish, her palms together
+     * and her eyes shut. */
+    CHR_GESTURE_READ, CHR_GESTURE_READ_UP, CHR_GESTURE_WRITE, CHR_GESTURE_CHIN, CHR_GESTURE_WINDOW, CHR_GESTURE_LAMP,
+    CHR_GESTURE_TEA_LOW, CHR_GESTURE_TEA_LIFT, CHR_GESTURE_TEA_BLOW, CHR_GESTURE_TEA_SIP, CHR_GESTURE_TEA_RELAX,
+    CHR_GESTURE_TEA_WINDOW, CHR_GESTURE_TEA_OFFER, CHR_GESTURE_CARD, CHR_GESTURE_HUG, CHR_GESTURE_PEEK, CHR_GESTURE_WISH,
     CHR_GESTURE_COUNT
 } chr_gesture_t;
 
@@ -204,8 +214,57 @@ bool chr_pointer(chr_t *c, bool down, int16_t x, int16_t y);
 /* Advances by dt_ms and rebuilds what is drawn. Returns how many rectangles
  * of the stage changed since the previous step (0: nothing to redraw). */
 size_t chr_step(chr_t *c, uint32_t dt_ms, chr_rect_t damage[CHR_DAMAGE_MAX]);
-/* Draws what the last step built into the part of the stage `target` covers. */
+/* Draws what the last step built into the part of the stage `target` covers: all of it but what stands on her desk,
+ * which chr_paint_desk() draws (over the desk, which is in front of her). */
 uint32_t chr_paint(const chr_t *c, const chr_target_t *target);
+uint32_t chr_paint_desk(const chr_t *c, const chr_target_t *target);
+
+/* A scene of her day (chr_scene.c) directs her: the gesture she makes, whatever else would want one (NONE: she sits,
+ * the base picture), her eyes and her blush (< 0: her own). She goes to the gesture's picture at once, without the
+ * time a pose otherwise stays; nothing of her own begins meanwhile (idle life, dozing off). chr_undirect(): she is
+ * herself again. */
+typedef enum { CHR_EYES_FREE = 0, CHR_EYES_SHUT, CHR_EYES_HALF, CHR_EYES_OPEN, CHR_EYES_BRIGHT, CHR_EYES_SMILE } chr_eyes_t;
+void chr_direct(chr_t *c, chr_gesture_t gesture, chr_eyes_t eyes, float blush);
+void chr_undirect(chr_t *c);
+bool chr_directed(const chr_t *c);
+/* The gesture's picture shows (or the base picture, for NONE), with no change under way. */
+bool chr_posed(const chr_t *c, chr_gesture_t gesture);
+/* Asks for the first pictures of up to three gestures ahead of time, keeping what shows; true when all are there. */
+bool chr_fetch(chr_t *c, const uint8_t *gestures, unsigned count);
+/* She sits at her desk: where she is, `x` and `y` the bottom centre of her picture on the stage. She is never raised
+ * there, nor dozes off on her own (her scenes put her to sleep). */
+void chr_seat(chr_t *c, int16_t x, int16_t y);
+/* Late at night: her eyes are half open, in a talk too, and as she waves (her own eyes over the wave's picture). */
+void chr_sleepy(chr_t *c, bool sleepy);
+/* The mark her sleeve pressed into her cheek as she napped: 0..1, and it fades out over `fade_ms`. */
+void chr_crease(chr_t *c, float strength, uint32_t fade_ms);
+/* What stands on her desk in front of her (a figure at her desk, with a pack that has them): a mask of chr_prop_t. The
+ * cake is the one of the day a year after you met (its bit is its place among the pack's props). */
+typedef enum { CHR_PROP_CUP = 1u << 0, CHR_PROP_NOTE_OPEN = 1u << 1, CHR_PROP_NOTE_SHUT = 1u << 2, CHR_PROP_CAKE = 1u << 7 } chr_prop_t;
+void chr_props(chr_t *c, uint32_t props);
+/* The candle on the cake burns (a small flame that flickers, a few times a second), while the cake is on her desk. */
+void chr_candle(chr_t *c, bool lit);
+/* Where a thing on her desk shows on the stage (a little larger, for a finger): false when it does not show now. */
+bool chr_prop_box(const chr_t *c, chr_prop_t prop, chr_rect_t *out);
+/* The words on the card she holds up (CHR_GESTURE_CARD) on a day to remember: the 7th, 30th, 100th or 365th day;
+ * another day: none. */
+void chr_card(chr_t *c, unsigned day);
+/* A tap she is not to answer (the third on the same thing on her desk): the touch under way is forgotten. */
+void chr_pointer_drop(chr_t *c);
+/* Nothing of her own is under way that a scene would cut short: no gesture of a reaction (a wave goodbye), no last
+ * words of a talk still being heard, no finger on her. */
+bool chr_quiet(const chr_t *c);
+/* She glances at a point of the stage for a moment (her eyes only). */
+void chr_glance(chr_t *c, int16_t x, int16_t y);
+/* The last words of a talk are still being heard (her goodbye wave comes after them). */
+bool chr_parting(const chr_t *c);
+/* The talk that is ending ends without her goodbye wave: a scene of her day takes its place. */
+void chr_no_bye(chr_t *c);
+/* Steam over her tea, 0 (none) .. 1, which it comes to over a moment; `lean` 0..1 bends it away and shortens it (she
+ * blows on it). It rises from the cup in her hands while a picture of tea shows, else from the cup on her desk. */
+void chr_steam(chr_t *c, float strength, float lean);
+/* A page of her book catches the light as she turns it (while she reads). */
+void chr_turn_page(chr_t *c);
 
 /* The area a plain tap on the character covers: the middle of her, from the brows down. */
 chr_rect_t chr_body_box(const chr_t *c);

@@ -1,6 +1,6 @@
 ---
 name: xiaotai-ui
-description: 改小钛彩屏的界面和交互：在电脑上把每一页画成 PNG 看效果，按设计规范改主题（配色、按钮、列表、通话页、配网页）和应用里的页面内容，核对六款彩屏的四种分辨率（320×240、480×320、1024×600、竖放的 368×448），再跑界面测试。用户说界面难看、改样式、调布局、加图标、改文案、某页显示不对、要截图看效果时使用。只改界面不改业务逻辑；业务行为变化用 xiaotai-refactor。
+description: 改小钛彩屏的界面和交互：在电脑上把每一页画成 PNG 看效果，按设计规范改主题（配色、按钮、列表、通话页、配网页）和应用里的页面内容，核对七款彩屏的五种分辨率（320×240、480×320、1024×600、竖放的 368×448、480×480），再跑界面测试。用户说界面难看、改样式、调布局、加图标、改文案、某页显示不对、要截图看效果时使用。只改界面不改业务逻辑；业务行为变化用 xiaotai-refactor。
 ---
 
 # 改界面
@@ -27,7 +27,7 @@ description: 改小钛彩屏的界面和交互：在电脑上把每一页画成 
 
 ```bash
 python3 tests/fetch_components.py --set all          # 第一次：准备锁定的 LVGL 等主机组件
-python3 tools/ui_preview.py                          # 六款彩屏
+python3 tools/ui_preview.py                          # 七款彩屏
 python3 tools/ui_preview.py --product xiaotai-szpi-s3 --out build/ui-preview
 ```
 
@@ -62,7 +62,7 @@ python3 tools/ui_preview.py --product xiaotai-szpi-s3 --out build/ui-preview
 - **LVGL 标签必须给初值。** `lcd_label()` 已经把新标签清成空串；自己用 `lv_label_create()` 时也要立刻设文字，否则会显示 LVGL 默认的 “Text”。
 - **新文字里的字符要在字库里。** 字库只收了常用汉字和 ASCII，带圈数字之类的符号没有，会显示成方框。查 `components/xiaotai_lvgl/fonts/font_source.json` 的 `ranges`。
 - **英文和数字是比例字宽。** 字库生成器（`scripts/generate_lcd_fonts.py`）对 ASCII 用思源黑体自己的字宽；不要按“每个字母 9 像素”去算布局。
-- **六款屏都要看。** 立创和 CoreS3 是 320×240，微雪 P4 是 480×320（屏是转过 90° 装的，主机端口也会按同样方式旋转），WT99 和 GUITION S31 是 1024×600，微雪 C6 AMOLED 是竖放的 368×448（精简主题 `theme_compact`）。
+- **七款屏都要看。** 立创和 CoreS3 是 320×240，微雪 P4 是 480×320（屏是转过 90° 装的，主机端口也会按同样方式旋转），WT99 和 GUITION S31 是 1024×600，微雪 C6 AMOLED 是竖放的 368×448、ESP-Mosaico 是 480×480（都用精简主题 `theme_compact`）。
 - **固定文案里的新字要在 26 px 字库里。** 加了文案跑一次 `python scripts/generate_lcd_theme_assets.py --check`，提示缺字就 `--write` 重生成。
 - **只在主机上看过的界面，上板前还要在真机看一眼**：颜色在真屏上偏暗或偏亮、触摸热区大小，主机图看不出来。
 

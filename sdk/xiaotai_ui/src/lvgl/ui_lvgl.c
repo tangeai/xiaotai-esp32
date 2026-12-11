@@ -5,6 +5,7 @@
 #include "xiaotai/port/mem.h"
 #include "src/display/lv_display_private.h"
 #include "src/misc/lv_area_private.h"
+#include "src/core/lv_refr_private.h"
 
 #include <limits.h>
 #include <string.h>
@@ -21,6 +22,8 @@ typedef struct {
     lv_area_t picture, around;   /* where the picture stands, and the region it was placed in */
 #if XIAOTAI_UI_CAPTURE
     xiaotai_ui_capture_t *capture;
+    xiaotai_ui_capture_area_t kept;     /* of a capture through a strip: what of the display it keeps */
+    bool strip;
 #endif
 } ui_lvgl_t;
 
@@ -456,6 +459,30 @@ bool ui_lvgl_capture_flush(ui_display_t *display, const lv_area_t *area,
     xiaotai_ui_capture_t *capture = backend ? backend->capture : NULL;
     if (capture) {
         if (pixels == capture->pixels) return true; /* rendered straight to the screenshot */
+        if (backend->strip) {
+            /* A strip of the scene: keep what lies in the rectangle, every `step`-th row and pixel. */
+            const xiaotai_ui_capture_area_t *k = &backend->kept;
+            const int32_t step = k->step, x0 = area->x1 > k->x ? area->x1 : k->x,
+                          x1 = area->x2 < k->x + k->width - 1 ? area->x2 : k->x + k->width - 1;
+            for (int32_t y = area->y1 > k->y ? area->y1 : k->y; y <= area->y2 && y < k->y + k->height; ++y) {
+                if ((y - k->y) % step) continue;
+                const uint8_t *in = pixels + (size_t)(y - area->y1) * stride;
+                uint8_t *out = capture->pixels + ((size_t)((y - k->y) / step) * capture->width) * 2U;
+                for (int32_t x = x0; x <= x1; ++x) {
+                    if ((x - k->x) % step) continue;
+                    uint16_t c;
+                    memcpy(&c, in + (size_t)(x - area->x1) * 2U, 2);
+                    if (step == 2 && x < area->x2) {
+                        uint16_t d;
+                        memcpy(&d, in + (size_t)(x + 1 - area->x1) * 2U, 2);
+                        /* The mean of two RGB565 pixels, channel by channel. */
+                        c = (uint16_t)(((c & 0xF7DEU) >> 1) + ((d & 0xF7DEU) >> 1) + (c & d & 0x0821U));
+                    }
+                    memcpy(out + (size_t)((x - k->x) / step) * 2U, &c, 2);
+                }
+            }
+            return true;
+        }
         if (area->x1 >= 0 && area->y1 >= 0 && area->x2 >= area->x1 && area->y2 >= area->y1 &&
             area->x2 < capture->width && area->y2 < capture->height) {
             const size_t row = (size_t)lv_area_get_width(area) * 2U;
@@ -476,10 +503,71 @@ bool ui_lvgl_capture_flush(ui_display_t *display, const lv_area_t *area,
 }
 
 #if XIAOTAI_UI_CAPTURE
-xiaotai_err_t ui_lvgl_capture(ui_display_t *display, xiaotai_ui_capture_t *out)
+/* Rows of the strip a part of the display is drawn through. */
+enum { CAPTURE_STRIP_ROWS = 24 };
+
+static xiaotai_err_t capture_part(ui_display_t *display, const xiaotai_ui_capture_area_t *a, xiaotai_ui_capture_t *out)
+{
+    ui_lvgl_t *backend = display->lvgl;
+    const uint16_t width = display->part->desc.width, height = display->part->desc.height;
+    if ((a->step != 1U && a->step != 2U) || !a->width || !a->height || a->width % a->step || a->height % a->step ||
+        (uint32_t)a->x + a->width > width || (uint32_t)a->y + a->height > height) return XIAOTAI_ERR_INVALID_ARG;
+    const uint16_t kept_w = (uint16_t)(a->width / a->step), kept_h = (uint16_t)(a->height / a->step);
+    const size_t bytes = (size_t)kept_w * kept_h * 2U, strip_bytes = (size_t)width * CAPTURE_STRIP_ROWS * 2U;
+    const size_t alignment = LV_DRAW_BUF_ALIGN > sizeof(void *) ? LV_DRAW_BUF_ALIGN : sizeof(void *);
+    uint8_t *pixels = xiaotai_mem_alloc(XIAOTAI_MEM_BULK, bytes);
+    uint8_t *strip = xiaotai_mem_aligned(XIAOTAI_MEM_BULK, alignment, strip_bytes);
+    lv_draw_buf_t through;
+    if (!pixels || !strip || lv_draw_buf_init(&through, width, CAPTURE_STRIP_ROWS, LV_COLOR_FORMAT_RGB565,
+                                              (uint32_t)width * 2U, strip, (uint32_t)strip_bytes) != LV_RESULT_OK) {
+        xiaotai_mem_free(pixels);
+        xiaotai_mem_free(strip);
+        return pixels && strip ? XIAOTAI_ERR_INVALID_SIZE : XIAOTAI_ERR_NO_MEM;
+    }
+    memset(pixels, 0, bytes);
+    *out = (xiaotai_ui_capture_t){.width = kept_w, .height = kept_h, .pixel = XIAOTAI_PIXEL_RGB565,
+                                  .pixels = pixels, .size = bytes};
+    lv_display_t *root = backend->root;
+    ui_lvgl_port_settle(root);
+    lv_draw_buf_t *const first = root->buf_1, *const second = root->buf_2, *const active = root->buf_act;
+    lv_draw_buf_t *const layer_buffer = root->layer_head->draw_buf;
+    const lv_display_render_mode_t mode = root->render_mode;
+    const bool auto_stride = root->stride_is_auto;
+    const uint32_t invalidated = root->inv_p;
+    lv_area_t areas[LV_INV_BUF_SIZE];
+    uint8_t joined[LV_INV_BUF_SIZE];
+    memcpy(areas, root->inv_areas, invalidated * sizeof(*areas));
+    memcpy(joined, root->inv_area_joined, invalidated * sizeof(*joined));
+    lv_display_set_draw_buffers(root, &through, NULL);
+    lv_display_set_render_mode(root, LV_DISPLAY_RENDER_MODE_PARTIAL);
+    backend->capture = out;
+    backend->kept = *a;
+    backend->strip = true;
+    ui_lvgl_draw_capture(display, true);
+    root->inv_p = 0;
+    const lv_area_t wanted = {a->x, a->y, a->x + a->width - 1, a->y + a->height - 1};
+    (void)lv_inv_area(root, &wanted);
+    lv_refr_now(root);
+    ui_lvgl_draw_capture(display, false);
+    backend->strip = false;
+    backend->capture = NULL;
+    lv_display_set_draw_buffers(root, first, second);
+    root->buf_act = active;
+    root->layer_head->draw_buf = layer_buffer;
+    root->stride_is_auto = auto_stride;
+    lv_display_set_render_mode(root, mode);
+    root->inv_p = invalidated;
+    memcpy(root->inv_areas, areas, invalidated * sizeof(*areas));
+    memcpy(root->inv_area_joined, joined, invalidated * sizeof(*joined));
+    xiaotai_mem_free(strip);
+    return XIAOTAI_OK;
+}
+
+xiaotai_err_t ui_lvgl_capture(ui_display_t *display, const xiaotai_ui_capture_area_t *area, xiaotai_ui_capture_t *out)
 {
     ui_lvgl_t *backend = display->lvgl;
     if (!backend || display->part->desc.pixel != XIAOTAI_PIXEL_RGB565) return XIAOTAI_ERR_NOT_SUPPORTED;
+    if (area) return capture_part(display, area, out);
     const uint16_t width = display->part->desc.width, height = display->part->desc.height;
     if (!width || !height || (uint64_t)width * height * 2U > UINT32_MAX ||
         height > SIZE_MAX / 2U / width) return XIAOTAI_ERR_INVALID_SIZE;

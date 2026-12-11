@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import image_trailer  # noqa: E402
 from flash_layout import flash_layout  # noqa: E402
+import launcher_package  # noqa: E402
 import package_release as release  # noqa: E402
 
 PRODUCT = "xiaotai-demo-c3"
@@ -361,6 +362,52 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertNotIn(names[key], taken[key], path)
                 taken[key][names[key]] = path
         self.assertTrue(taken["file"])
+
+    def test_board_with_its_own_system_gets_the_install_package(self):
+        # board.json "launcher": the board's system installs XiaoTai into an OTA slot. The release is the
+        # build's install package; a merged image from 0x0 would overwrite that system.
+        launcher = {"package": "esp-iris-system-update/0.2", "partition": "main_app", "minimum_recovery_version": "0.2.0"}
+        board = json.loads((self.repo / "boards/vendor/demo/board.json").read_text(encoding="utf-8"))
+        self.write_source("boards/vendor/demo/board.json", json.dumps({**board, "launcher": launcher}, ensure_ascii=False))
+        self.commit("launcher board")
+        self.refused("disagree on the install package")
+
+        rows = b""
+        for kind, subtype, offset, size, label in ((1, 0, 0x9000, 0x2000, b"otadata"), (1, 2, 0xB000, 0x5000, b"nvs"),
+                                                   (0, 0x10, 0x10000, 0x100000, b"main_app")):
+            rows += release.PARTITION.pack(b"\xaa\x50", kind, subtype, offset, size, label.ljust(16, b"\0"), 0)
+        rows += b"\xeb\xeb" + b"\xff" * 14 + hashlib.md5(rows).digest()
+        (self.build / "partition_table/partition-table.bin").write_bytes(rows + b"\xff" * (0xC00 - len(rows)))
+        path = self.build / "build-record.json"
+        record = json.loads(path.read_text(encoding="utf-8"))
+        record["flash_layout"] = flash_layout(self.build, "esp32c3", app_name=f"{APP}.bin")
+        record["launcher"] = launcher_package.build(self.build, "demo", record["flash_layout"], launcher)
+        path.write_text(json.dumps(record), encoding="utf-8")
+
+        manifest = self.package()
+        out, stem = self.base / "out", "v0.2.0-rc.1_demo-c3"
+        self.assertEqual(sorted(p.name for p in out.iterdir() if p.suffix in (".bin", ".irisfw")), [f"{stem}.irisfw"])
+        self.assertEqual((out / f"{stem}.irisfw").read_bytes(), (self.build / "demo.irisfw").read_bytes())
+        product = manifest["products"][0]
+        self.assertEqual(product["files"]["package"]["label"], "演示开发板 · ESP32-C3 安装包 v0.2.0-rc.1")
+        self.assertEqual(product["launcher"], {"package": "esp-iris-system-update/0.2", "partition": "main_app",
+                                               "release": "0.2.0-rc.1", "minimum_recovery_version": "0.2.0"})
+        self.assertNotIn("full_image_erases_nvs", product)
+        guide = (out / release.guide_name("0.2.0-rc.1")).read_text(encoding="utf-8")
+        self.assertNotIn("_merged.bin", guide)
+        self.assertIn(f"python -m zipfile -e {stem}.irisfw {stem}\n", guide)
+        self.assertIn("--after no-reset erase-region 0x9000 0x2000\n", guide)
+        self.assertIn(f"write-flash 0x8000 {stem}/partition-table.bin 0x10000 {stem}/ota_0.bin\n", guide)
+        notes = (out / release.notes_name("0.2.0-rc.1")).read_text(encoding="utf-8")
+        self.assertIn(f"| 演示开发板 · ESP32-C3 | Demo-C3 | esp32c3 | 6.1.0 | [`{stem}.irisfw`]"
+                      f"({release.download_url('0.2.0-rc.1', stem + '.irisfw')}) |", notes)
+        self.assertIn("installer package (`.irisfw`)", notes)
+        self.assertNotIn("完整镜像从 `0x0` 写入", notes)
+
+        # The package must be the one the build wrote, for this build's app.
+        package = self.build / "demo.irisfw"
+        package.write_bytes(package.read_bytes() + b"\0")
+        self.refused("demo.irisfw changed after the build", out="changed")
 
     def test_same_inputs_same_package(self):
         self.package(out="one")

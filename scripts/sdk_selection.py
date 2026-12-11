@@ -26,8 +26,10 @@ Optional manifest fields:
                                     contradicts one is an error
   "display": {"pixel": ["rgb565"],  themes: the displays the theme draws for (pixel
               "width": [320, 480],  formats of board.json "parts.display", inclusive
-              "height": [240, 320]} ranges). A selected theme that matches none of the
-                                    board's displays, or a board display that no
+              "height": [240, 320], ranges, and optionally the shapes: "landscape"
+              "shape": ["landscape"]} wider than tall, "square", "portrait" taller
+                                    than wide). A selected theme that matches none of
+                                    the board's displays, or a board display that no
                                     selected theme matches, is an error
   "live_captions": true             themes: draw a conversation's caption as it goes,
                                     the answer a sentence at a time as it is heard;
@@ -162,6 +164,7 @@ SETTINGS_REGISTRY_OPTION = "FRAMEWORK_MAX_SETTINGS"
 COMMAND_REGISTRY_OPTION = "FRAMEWORK_MAX_COMMANDS"
 TIRTC_IDLE_STACK_COMPACT = "TIRTC_IDLE_STACK_COMPACT"
 LARGE_TEXT_OPTION = "THEME_LCD_LARGE_TEXT"
+CHARACTER_PAGE_OPTION = "THEME_CHARACTER_PAGE"
 DOOR_TEMPLATES_OPTION = "DOOR_TEMPLATES"
 AI_TALK_SENTENCES_OPTION = "AI_TALK_SENTENCES"
 # Match the integer ranges in sdk/xiaotai_framework/Kconfig.
@@ -233,7 +236,8 @@ PRODUCT_FIELDS = {"schema", "name", "board", "applications", "home", "modules", 
                   "sdkconfig", "variants", "budget"}
 VARIANT_FIELDS = {"without", "options", "parameters"}
 BUDGET_FIELDS = {"internal_bytes", "baseline_bytes"}
-DISPLAY_FIELDS = {"pixel", "width", "height"}
+DISPLAY_FIELDS = {"pixel", "width", "height", "shape"}
+DISPLAY_SHAPES = ("landscape", "square", "portrait")
 PREEMPTION_FIELDS = {"activity", "over", "preempts"}
 # xiaotai_config_t.start_failure_restart_ms: XIAOTAI_START_HALT (xiaotai/xiaotai.h).
 START_HALT = -1
@@ -436,7 +440,15 @@ def _display_rule(path, rule):
         if span is not None and not (isinstance(span, list) and len(span) == 2
                                      and all(isinstance(item, int) for item in span) and span[0] <= span[1]):
             raise SelectionError(f"{path}: display.{key} must be [minimum, maximum]")
+    shape = rule.get("shape")
+    if shape is not None and not (isinstance(shape, list) and shape and all(item in DISPLAY_SHAPES for item in shape)):
+        raise SelectionError(f"{path}: display.shape must be a list of {list(DISPLAY_SHAPES)}")
     return dict(rule)
+
+
+def display_shape(display):
+    width, height = int(display.get("width", 0)), int(display.get("height", 0))
+    return "landscape" if width > height else "square" if width == height else "portrait"
 
 
 def display_matches(rule, display):
@@ -447,7 +459,7 @@ def display_matches(rule, display):
         span = rule.get(key)
         if span is not None and not span[0] <= int(display.get(key, 0)) <= span[1]:
             return False
-    return True
+    return not rule.get("shape") or display_shape(display) in rule["shape"]
 
 
 def _priority(value):
@@ -1299,6 +1311,9 @@ def _options(root, product, components, units=(), board=None):
     if (LARGE_TEXT_OPTION in known and displays and int(displays[0].get("width", 0)) >= 800
             and int(displays[0].get("height", 0)) >= 480):
         options.setdefault(LARGE_TEXT_OPTION, True)
+    # The on-screen character carries the picture pack baked for the display's height.
+    if CHARACTER_PAGE_OPTION in known and displays:
+        options.setdefault(CHARACTER_PAGE_OPTION, 480 if int(displays[0].get("height", 0)) < 584 else 600)
     # The door's own pages start at 440 x 300; a smaller display never shows them.
     if (DOOR_TEMPLATES_OPTION in known and displays and (int(displays[0].get("width", 0)) < 440
             or int(displays[0].get("height", 0)) < 300)):

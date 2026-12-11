@@ -68,8 +68,15 @@ typedef struct {
      * page of what is being said that it shows. */
     lv_obj_t *words;
     xiaotai_theme_lcd_caption_t caption;
+    /* Over an actor's scenery (lcd_face_live_scenery): where the caption box is, the hint under the
+     * figure's own words, and those words (lcd_face_live_lines) while the view says nothing (its words
+     * are a hint, kept here to come back when hers are over). */
+    lcd_box_t caption_at;
+    lv_obj_t *hint;
+    const char *own_words, *own_hint;
+    char view_hint[96];
     uint8_t speaker;
-    bool home, calendar;
+    bool home, calendar, scenery, view_words, view_said;
 } lcd_layer_t;
 
 /* A value that moves over a short time, stepped from the theme's tick: LVGL's
@@ -176,6 +183,8 @@ uint32_t lcd_move_tick(lcd_state_t *s, uint32_t now_ms);
 /* A CLOCK that shows the calendar with the time. */
 bool lcd_home_desk(const xiaotai_view_t *view);
 void lcd_home_build(lcd_state_t *state, lcd_layer_t *out, const xiaotai_view_t *view, uint8_t layer);
+/* The actor's own words in the caption (lcd_face_live_lines), from the theme's tick. */
+void lcd_home_lines(lcd_state_t *state, lcd_layer_t *out);
 void lcd_home_update(lcd_state_t *state, lcd_layer_t *out, const xiaotai_ui_layer_t *layer,
                      const xiaotai_ui_scene_t *scene);
 /* Footer buttons of a simple layout; returns the logical y of their top edge

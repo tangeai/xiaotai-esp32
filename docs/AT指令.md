@@ -6,12 +6,13 @@
 
 **读完能做到**：接上串口，看懂设备的回答，知道哪些命令只是查询、哪些会改变设备。
 
-五款带外部内存的触摸屏产品的默认固件都开放串口指令；微雪 C6 AMOLED 和 Xmini C3 的默认固件只输出日志，要用串口指令就编它们的 `diagnostics` 变体。串口在哪个口：
+六款带外部内存的触摸屏产品的默认固件都开放串口指令；微雪 C6 AMOLED 和 Xmini C3 的默认固件只输出日志，要用串口指令就编它们的 `diagnostics` 变体。串口在哪个口：
 
 | 开发板 | 串口 |
 | --- | --- |
 | 立创实战派 S3、CoreS3-Lite、GUITION 7 寸屏 | 芯片的原生 USB 口 |
 | 微雪 P4 3.5 寸、WT99 | UART0，115200 |
+| 乐鑫 ESP-Mosaico | 板上唯一的 USB-C 口（芯片的 USB OTG，小钛在上面开一个 USB 串口） |
 | 微雪 C6 AMOLED、Xmini C3（`diagnostics` 变体） | 芯片的原生 USB 口 |
 
 立创 S3 板上还有一路 CH340 串口，只在芯片上电时输出几行启动信息，接它看不到日志，也发不了指令。
@@ -110,7 +111,9 @@ flowchart LR
 
 ESP-IDF 构建都能读任务表：开了 FreeRTOS 任务追踪的用它读，没开的（例如 TiRTC 包要求关掉它的 ESP32-C6）用 ESP-IDF 的任务遍历读，读的时候短暂停一下调度。每个任务一行，`stack_min_free=` 是开机以来栈最少剩多少字节，`stack=` 是栈的大小（平台不报时为 0）。传输层能分出 TiRTC 线程用途的构建（见 `xiaotai/transport.h` 的 `stack_signal_thread_bytes` 等三项），线程按用途起名：`rtc_signal` 管信令，`rtc_inbound` 是别人连进来的连接共用的线程，`rtc_outbound` 是每路外呼自己的线程（连接断开后线程就结束，要在连接开着时读）；其余构建仍叫 `rtc_thread`。`AT+STATUS tasks` 返回 `supported=0` 表示这个平台不提供全任务读数（例如主机测试），不代表任务数或栈余量为零。`AT+LINK` 的读数只覆盖传输工作任务，不能代替所有任务的栈检查。
 
-在支持 RTC 快速内存的芯片上，`AT+MEM RTC` 单独读取这块堆的当前空闲、最大连续块和开机以来最低空闲，单位是字节。读到全零是有效结果；芯片不支持时返回 `ERROR: NOT_SUPPORTED`。原 `AT+MEM` 和 `AT+STATUS mem` 的回包不变。
+`AT+MEM` 的 `min_free` 从小钛启动（`xiaotai_start()`）时算起。一类内存分在几块堆里时，它是每块堆最低空闲的和；各块的最低点不一定在同一时刻，所以它不会高于真实的最低点。0.5.4 以前，带外部内存的板子把系统为内部内存留的保留池（`CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL`）的最低空闲记成 0，`internal`、`dma` 的 `min_free` 只剩几百字节，那时的读数和现在的不能对比。
+
+在支持 RTC 快速内存的芯片上，`AT+MEM RTC` 单独读取这块堆的当前空闲、最大连续块和最低空闲（和 `min_free` 一样算起），单位是字节。读到全零是有效结果；芯片不支持时返回 `ERROR: NOT_SUPPORTED`。原 `AT+MEM` 和 `AT+STATUS mem` 的回包不变。
 
 `AT+PLATFORM` 和 `AT+STATUS platform` 先给一行 `+PLATFORM:`，再给同一快照的四行 `+PLATFORM-STATS:`，依次是连接生命周期、请求与传输、信令与绑定、档案与工作任务。每行不超过 512 个字符，当前 38 个计数键按原顺序各出现一次。SDK 串口工具在收到 `OK` 后按键合并校验，仍按原文显示和保存回包；缺行、重复键或 `ERROR` 都不能作为完整快照。
 
@@ -222,7 +225,12 @@ python scripts/decode_screen.py <截图日志> <输出.png> --sdk-only
 | `AT+CALL VIDEO <n>` | `action` | `video_call` | - |
 | `AT+CALL WX <contact-id>` | `action` | `wechat` | - |
 | `AT+CHARACTER` | `read` | `theme_character` | - |
+| `AT+CHARACTER CLOCK <hh:mm\|off>` | `action` | `theme_character` | - |
 | `AT+CHARACTER CUE <name> [<value>]` | `action` | `theme_character` | - |
+| `AT+CHARACTER DAY [QUIET <minutes> \| SEEN <days>]` | `action` | `theme_character` | - |
+| `AT+CHARACTER EVENT <scene\|wave\|next\|unmet>` | `action` | `theme_character` | - |
+| `AT+CHARACTER LIGHT <name> [<steps>]` | `action` | `theme_character` | - |
+| `AT+CHARACTER ROOM [KEEP <x0> <x1> \| FREE]` | `action` | `theme_character` | - |
 | `AT+CHARACTER SHARE <0\|1>` | `action` | `theme_character` | - |
 | `AT+CHARACTER SHOW <mood> [<phase> [<conditions> [<seconds>]]]` | `action` | `theme_character` | - |
 | `AT+CLI` | `read` | `at` | - |
@@ -331,7 +339,7 @@ python scripts/decode_screen.py <截图日志> <输出.png> --sdk-only
 | `AT+ROOM OPEN` | `action` | `room` | - |
 | `AT+ROOM PTT 0\|1` | `action` | `room` | - |
 | `AT+ROOM REFRESH` | `action` | `room` | - |
-| `AT+SCREEN [<display>]` | `read` | `ui` | `XIAOTAI_UI_CAPTURE` |
+| `AT+SCREEN [<display> [HALF \| <x> <y> <width> <height>]]` | `read` | `ui` | `XIAOTAI_UI_CAPTURE` |
 | `AT+SET <name> <value>` | `guarded` | `at` | `XIAOTAI_AT_SETTING_WRITE` |
 | `AT+SET [<name>]` | `read` | `at` | - |
 | `AT+SOUND` | `read` | `media` | `XIAOTAI_MEDIA_SOUND_COMMANDS` |

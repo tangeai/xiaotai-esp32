@@ -460,8 +460,10 @@ if(NOT XIAOTAI_HOST_PRODUCT_START_ONLY AND
     target_sources(product_host PRIVATE product_profile_video.c)
     if(XIAOTAI_PRODUCT_NAME STREQUAL "xiaotai-szpi-s3")
         set(profile_board "LCKFB-SZPI-ESP32S3-V1.0.1")
+        set(profile_revision "1.0.1")
     else()
         set(profile_board "M5Stack-CoreS3-Lite")
+        set(profile_revision "Lite")
     endif()
     set(profile_video 1)
     if(XIAOTAI_HOST_PRODUCT_CASE STREQUAL "variant-no-video")
@@ -471,7 +473,8 @@ if(NOT XIAOTAI_HOST_PRODUCT_START_ONLY AND
                                                  "LINKER:--wrap=xiaotai_mqtt_destroy")
     endif()
     target_compile_definitions(product_host PRIVATE PRODUCT_TEST_PROFILE_VIDEO=1
-        "PRODUCT_TEST_PROFILE_BOARD=\"${profile_board}\"" "PRODUCT_TEST_PROFILE_EXPECT_VIDEO=${profile_video}"
+        "PRODUCT_TEST_PROFILE_BOARD=\"${profile_board}\"" "PRODUCT_TEST_PROFILE_REVISION=\"${profile_revision}\""
+        "PRODUCT_TEST_PROFILE_EXPECT_VIDEO=${profile_video}"
         "PRODUCT_TEST_PROFILE_EXPECT_CALL=$<BOOL:$<TARGET_EXISTS:xiaotai_mod_video_call>>")
     target_link_options(product_host PRIVATE "LINKER:--wrap=xiaotai_platform_configure,--wrap=platform_profile_document")
     if(TARGET xiaotai_video AND profile_video)

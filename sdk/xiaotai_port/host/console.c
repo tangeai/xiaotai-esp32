@@ -26,6 +26,7 @@ void xiaotai_console_bulk(bool active) { (void)active; }
 
 xiaotai_err_t console_io_open(size_t rx)
 {
+    if (console_backend) return console_backend->open(rx);
     s_rx_capacity = rx;
     s_rx_head = s_rx_size = 0;
     return XIAOTAI_OK;
@@ -33,11 +34,13 @@ xiaotai_err_t console_io_open(size_t rx)
 
 void xiaotai_console_info(xiaotai_console_info_t *info)
 {
-    if (info) *info = (xiaotai_console_info_t){.device = "stdio", .present = true};
+    if (info) *info = (xiaotai_console_info_t){.device = console_backend ? console_backend->device : "stdio",
+                                               .present = true};
 }
 
 bool console_io_connected(void)
 {
+    if (console_backend) return console_backend->connected();
     pthread_mutex_lock(&s_pipe_lock);
     const bool connected = !s_pipe || s_connected;
     pthread_mutex_unlock(&s_pipe_lock);
@@ -75,6 +78,7 @@ static int wait_fd(int fd, short events, uint32_t ms)
 
 size_t console_io_read(char *data, size_t size, uint32_t ms)
 {
+    if (console_backend) return console_backend->read(data, size, ms);
     if (!s_pipe) {
         if (wait_fd(STDIN_FILENO, POLLIN, ms) != 1) return 0;
         const ssize_t n = read(STDIN_FILENO, data, size);
@@ -117,6 +121,7 @@ static ssize_t write_without_sigpipe(const char *data, size_t size)
 
 xiaotai_err_t console_io_flush(void)
 {
+    if (console_backend) return console_backend->flush();
     if (s_pipe) return XIAOTAI_OK;
     const int flags = fcntl(STDOUT_FILENO, F_GETFL);
     if (flags < 0 || fcntl(STDOUT_FILENO, F_SETFL, flags | O_NONBLOCK) < 0) return XIAOTAI_FAIL;
@@ -130,6 +135,7 @@ xiaotai_err_t console_io_flush(void)
 xiaotai_err_t console_io_write(const char *data, size_t size, size_t *accepted)
 {
     *accepted = 0;
+    if (console_backend) return console_backend->write(data, size, accepted);
     if (s_pipe) {
         pthread_mutex_lock(&s_pipe_lock);
         const bool connected = s_connected;

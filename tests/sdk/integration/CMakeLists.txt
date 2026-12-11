@@ -12,12 +12,13 @@ endif()
 # The on-screen character subscribes to events by text; the names are held against their publishers.
 if(TARGET xiaotai_theme_character AND TARGET xiaotai_app_alarm AND TARGET xiaotai_interaction AND TARGET xiaotai_mod_ai_talk AND
    TARGET xiaotai_media AND TARGET xiaotai_mod_call AND TARGET xiaotai_mod_settings AND TARGET xiaotai_net AND
-   TARGET xiaotai_platform AND TARGET xiaotai_app_companion)
+   TARGET xiaotai_platform AND TARGET xiaotai_app_companion AND TARGET xiaotai_mod_binding AND TARGET xiaotai_mod_wake)
     xiaotai_host_test(theme_character_events SOURCES character_events_test.c
                       LINK xiaotai_theme_character
                       INCLUDE "${XIAOTAI_ROOT}/sdk/themes/xiaotai_theme_character/src"
                       INCLUDE_ONLY xiaotai_app_alarm xiaotai_app_companion xiaotai_interaction xiaotai_media xiaotai_mod_ai_talk
-                                   xiaotai_mod_call xiaotai_mod_settings xiaotai_net xiaotai_platform)
+                                   xiaotai_mod_binding xiaotai_mod_call xiaotai_mod_settings xiaotai_mod_wake xiaotai_net
+                                   xiaotai_platform)
 endif()
 
 if(TARGET xiaotai_theme_character AND TARGET xiaotai_app_companion)

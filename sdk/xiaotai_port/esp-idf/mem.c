@@ -114,6 +114,24 @@ void xiaotai_mem_sample(void)
     portEXIT_CRITICAL(&s_watermark_lock);
 }
 
+void xiaotai_mem_watermarks_start(void)
+{
+#if defined(CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL) && CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL
+    /* The platform reserves the pool in its main task before app_main, on
+     * every supported line (5.5, 6.0, 6.1), and registers it after start-up,
+     * so its heap's low reads 0 (heap_caps_add_region_with_caps). This call
+     * sets every heap's low to its free now; all three lines have it, with the
+     * same behaviour. It keeps the old lows in a few bytes of the default heap
+     * until a stop that this port never issues. */
+    static bool s_started;
+    portENTER_CRITICAL(&s_watermark_lock);
+    const bool first = !s_started;
+    s_started = true;
+    portEXIT_CRITICAL(&s_watermark_lock);
+    if (first) (void)heap_caps_monitor_local_minimum_free_size_start();
+#endif
+}
+
 xiaotai_err_t xiaotai_mem_rtc_stats(xiaotai_mem_rtc_stats_t *stats)
 {
     if (!stats) return XIAOTAI_ERR_INVALID_ARG;

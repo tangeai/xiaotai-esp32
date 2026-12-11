@@ -342,6 +342,39 @@ void lcd_face_live_report(const lcd_state_t *s, char *line, size_t capacity)
     lcd_face_report(live ? live->face : NULL, line, capacity);
 }
 
+bool lcd_face_live_scenery(const lcd_state_t *s)
+{
+    const lcd_face_live_t *live = s->emotion;
+    return live && live->actor && live->actor->scenery && live->actor->scenery(live->actor_state);
+}
+
+void lcd_face_live_lines(const lcd_state_t *s, const char **words, const char **hint)
+{
+    const lcd_face_live_t *live = s->emotion;
+    *words = *hint = NULL;
+    if (live && live->actor && live->actor->lines) live->actor->lines(live->actor_state, words, hint);
+}
+
+/* Only her own page, as it is shown: nothing over it. */
+static bool actor_shown(const lcd_state_t *s)
+{
+    return s->layers[XIAOTAI_LAYER_PAGE].face && !s->layers[XIAOTAI_LAYER_OVERLAY].root;
+}
+
+uint32_t lcd_face_live_farewell(lcd_state_t *s, bool begins, uint32_t *fade_ms)
+{
+    const lcd_face_live_t *live = s->emotion;
+    if (!live || !live->actor || !live->actor->farewell || (begins && !actor_shown(s))) return 0;
+    return live->actor->farewell(live->actor_state, begins, fade_ms);
+}
+
+uint32_t lcd_face_live_sleep_sooner(lcd_state_t *s)
+{
+    const lcd_face_live_t *live = s->emotion;
+    if (!live || !live->actor || !live->actor->sleep_sooner || !actor_shown(s)) return 0;
+    return live->actor->sleep_sooner(live->actor_state);
+}
+
 void lcd_face_live_sleep(lcd_state_t *s, bool asleep)
 {
     const lcd_face_live_t *live = s->emotion;

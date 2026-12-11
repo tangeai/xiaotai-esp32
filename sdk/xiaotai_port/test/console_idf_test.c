@@ -4,6 +4,9 @@
 #include <assert.h>
 #include <string.h>
 
+/* Normally in common/console_text.c; no backend in this test. */
+const xiaotai_console_backend_t *_Atomic console_backend;
+
 static unsigned priority = 6;
 UBaseType_t uxTaskPriorityGet(TaskHandle_t task) { assert(!task); return priority; }
 void vTaskPrioritySet(TaskHandle_t task, UBaseType_t next) { assert(!task); priority = next; }

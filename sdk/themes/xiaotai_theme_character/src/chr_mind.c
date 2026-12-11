@@ -653,6 +653,7 @@ enum { THINK_AFTER_MS = 3000, LISTEN_AFTER_MS = 6000, MOOD_BODY_MS = 2600, THINK
 
 static uint8_t gesture_wanted(const chr_t *c)
 {
+    if (c->directed) return c->direct_gesture;
     const mood_t *m = &moods[c->mood];
     const float age = c->cue_age;
     switch (c->cue) {
@@ -743,7 +744,7 @@ static void pose_show(chr_t *c)
     else if (c->clipped && chr_pack_frame(&c->pack, (unsigned)c->clip.first + c->clip_at, &frame)) {
         c->picture = frame.sprite;
         c->picture_under = frame.under;
-    } else c->picture = (uint16_t)chr_pack_slot(&c->pack, SL_POSE + c->pose - 1U);
+    } else c->picture = (uint16_t)chr_pack_slot(&c->pack, chr_pose_slot(c->pose));
 }
 
 /* Whether two pictures (or one) are in memory; asks for them when they are not. What shows now is
@@ -776,7 +777,7 @@ static bool leads_in(const chr_t *c, const chr_clip_t *clip)
 static chr_shelf_state_t pose_at_hand(const chr_t *c, uint8_t pose)
 {
     chr_clip_t clip;
-    if (!chr_pack_clip(&c->pack, pose, &clip)) return at_hand(c, chr_pack_slot(&c->pack, SL_POSE + pose - 1U), CHR_NO_SPRITE);
+    if (!chr_pack_clip(&c->pack, pose, &clip)) return at_hand(c, chr_pack_slot(&c->pack, chr_pose_slot(pose)), CHR_NO_SPRITE);
     const chr_shelf_state_t ready = frame_at_hand(c, &clip, 0);
     /* What leads into a pose shows for a moment only: the picture after it is asked for as soon as the
      * first one is there (not along with it, or the first might have to wait for the second). */
@@ -972,9 +973,9 @@ static bool clip_step(chr_t *c, float dt)
 static uint8_t pose_wanted(const chr_t *c, float lasted)
 {
     uint8_t pose = c->gesture;
-    if (pose == CHR_GESTURE_SHRUG && chr_pack_slot(&c->pack, SL_POSE + CHR_GESTURE_SHRUG - 1U) == CHR_NO_SPRITE)
+    if (pose == CHR_GESTURE_SHRUG && chr_pack_slot(&c->pack, chr_pose_slot(CHR_GESTURE_SHRUG)) == CHR_NO_SPRITE)
         pose = CHR_GESTURE_TILT;
-    if (!(c->features & CHR_FLAT) || !pose || chr_pack_slot(&c->pack, SL_POSE + pose - 1U) == CHR_NO_SPRITE ||
+    if (!(c->features & CHR_FLAT) || !pose || chr_pack_slot(&c->pack, chr_pose_slot(pose)) == CHR_NO_SPRITE ||
         (c->gesture_ms < lasted && c->pose != pose) || pose == c->shunned) return 0;
     return pose;
 }
@@ -1035,7 +1036,7 @@ static void gesture_step(chr_t *c, float dt)
     /* Whether she leaves the pose is settled before its clip goes on, or a quick clip, always in
      * the dip of its next picture, would never let her go. */
     const bool answered = c->phase == CHR_PHASE_SPEAKING && c->answer_at >= 0.0;
-    const float least = c->pose != CHR_GESTURE_THINK ? (float)POSE_LEAST_MS : answered ? 0.0f : (float)THINK_LEAST_MS;
+    const float least = c->directed ? 0.0f : c->pose != CHR_GESTURE_THINK ? (float)POSE_LEAST_MS : answered ? 0.0f : (float)THINK_LEAST_MS;
     const bool early = c->pose && (c->pose_ms < least || !c->entered);
     if (!c->leaving && !early && pose != c->pose && c->clipped && (c->clip.style == CHR_STYLE_BEAT || c->clip.loop > 2U) &&
         c->frame_ms < (float)BEAT_LEAST_MS) {
@@ -1139,9 +1140,10 @@ enum { MOOD_LIGHT = 1, MOOD_FULL = 2, MOOD_FULL_MS = 1500, MOOD_EASE_MS = 300, M
 
 static bool low_mood(const mood_t *m) { return m->mc < 0.0f && (m->slant != 0.0f || (m->flags & M_TEARS)); }
 
+/* Long left alone she grows drowsy; not at her desk, where she has things of her own to do. */
 static size_t own_mood(const chr_t *c)
 {
-    return c->energy < 0.3f ? chr_mood_find("sleepy") : CHR_MOOD_NEUTRAL;
+    return c->energy < 0.3f && !c->seated ? chr_mood_find("sleepy") : CHR_MOOD_NEUTRAL;
 }
 
 /* She was talked to or touched, or somebody woke the screen. */
@@ -1202,6 +1204,8 @@ static void show_mood(chr_t *c, size_t mood, bool quietly)
  * of their own. */
 static uint8_t look_wanted(const chr_t *c)
 {
+    if (c->directed && c->direct_eyes == CHR_EYES_BRIGHT) return LOOK_BRIGHT;
+    if (c->directed && (c->direct_eyes == CHR_EYES_OPEN || c->direct_eyes == CHR_EYES_HALF)) return LOOK_PLAIN;
     const uint8_t look = (c->features & CHR_FLAT) && c->strength == MOOD_FULL ? c->eyes_full : c->eyes_look;
     if (!(c->features & CHR_FLAT) || talk_phase(c) == CHR_PHASE_IDLE) return look;
     /* In a talk her eyes are open ones: glad eyes (half open in a smile) and lowered ones are soft, serious ones her own;
@@ -1296,7 +1300,7 @@ static uint8_t mood_now(const chr_t *c)
 
 static void feeling_step(chr_t *c, float dt)
 {
-    const bool calm = talk_phase(c) == CHR_PHASE_IDLE && c->touch == CHR_TOUCH_NONE &&
+    const bool calm = talk_phase(c) == CHR_PHASE_IDLE && c->touch == CHR_TOUCH_NONE && !c->directed &&
                       !(c->conditions & (CHR_ALARM | CHR_RINGING | CHR_IN_CALL | CHR_STARTING));
     c->alone_ms += dt;
     /* An hour alone takes most of her energy: wide awake for the first twenty minutes, drowsy after
@@ -1322,8 +1326,8 @@ static void feeling_step(chr_t *c, float dt)
     mood_step(c, dt, c->wanted);
 
     /* Tired and left alone, she dozes off; anyone coming wakes her (company()). */
-    if (!c->dozing && calm && !c->cue && c->energy < 0.3f && c->mood_age > (float)DOZE_MS && c->alone_ms > (float)DOZE_MS &&
-        !(c->conditions & (CHR_OFFLINE | CHR_CONNECTING))) c->dozing = true;
+    if (!c->dozing && calm && !c->seated && !c->cue && c->energy < 0.3f && c->mood_age > (float)DOZE_MS &&
+        c->alone_ms > (float)DOZE_MS && !(c->conditions & (CHR_OFFLINE | CHR_CONNECTING))) c->dozing = true;
     if (c->dozing && (!calm || c->energy >= 0.3f)) company(c, 0.0f, 0.0f);
 
     /* Left alone while still wide awake, she looks for you and waves: a few times, then lets it be. */
@@ -1337,6 +1341,7 @@ static void feeling_step(chr_t *c, float dt)
 
 #define SMILE_MS 750.0f
 #define BROWS_UP 5.2f         /* past where a flat figure shows its raised brows */
+#define EYES_HALF 0.66f       /* half open: between the steps of the pictures (chr_draw.c) */
 
 static void compose(chr_t *c, float *T)
 {
@@ -1504,6 +1509,21 @@ static void compose(chr_t *c, float *T)
         T[P_ARC] = 0.0f;
         if (!sleepy && !wink) T[P_EOL] = T[P_EOR] = maxf(maxf(T[P_EOL], T[P_EOR]), 1.0f);
     }
+    /* Late at night her eyes are half open (a smile still closes them; waving goodbye they stay half open), unless a
+     * scene says what they are. */
+    uint8_t eyes = c->directed ? c->direct_eyes : (uint8_t)CHR_EYES_FREE;
+    if (c->sleepy && eyes == CHR_EYES_FREE &&
+        (c->gesture == CHR_GESTURE_WAVE || c->pose == CHR_GESTURE_WAVE || (T[P_ARC] <= 0.45f && T[P_EOL] + T[P_EOR] > 1.0f)))
+        eyes = CHR_EYES_HALF;
+    switch (eyes) {
+    case CHR_EYES_SHUT: T[P_EOL] = T[P_EOR] = 0.0f; T[P_ARC] = -1.0f; break;
+    case CHR_EYES_HALF: T[P_EOL] = T[P_EOR] = EYES_HALF; T[P_ARC] = 0.0f; break;
+    case CHR_EYES_OPEN:
+    case CHR_EYES_BRIGHT: T[P_EOL] = T[P_EOR] = 1.0f; T[P_ARC] = 0.0f; break;
+    case CHR_EYES_SMILE: T[P_EOL] = T[P_EOR] = 1.0f; T[P_ARC] = 1.0f; break;
+    default: break;
+    }
+    if (c->directed && c->direct_blush >= 0.0f) T[P_BLUSH] = c->direct_blush;
 }
 
 /* --------------------------------------------------------------- lifecycle */
@@ -1513,7 +1533,7 @@ size_t chr_scratch_entries(uint16_t stage_width) { return chr_target_scratch(sta
 
 void chr_place(chr_t *c, bool raised)
 {
-    if (!c) return;
+    if (!c || c->seated) return;
     c->raised = raised;
     c->anchor_x = floorf(c->width * 0.5f);
     c->anchor_y = floorf(c->height * (raised ? 0.90f : 1.0f));
@@ -1548,8 +1568,8 @@ bool chr_init_from(chr_t *c, uint16_t stage_width, uint16_t stage_height, uint32
     if (filled(&c->pack, SL_HEAD + H_FACE, 1)) figure = figure && filled(&c->pack, SL_HEAD, H_SLOTS);
     else c->features |= CHR_FLAT;
     if (!figure) { c->pack.data = NULL; c->features = 0; return false; }
-    for (unsigned pose = 0; pose < CHR_POSES; ++pose)
-        if (filled(&c->pack, SL_POSE + pose, 1)) c->features |= CHR_HAS_POSES;
+    for (unsigned gesture = 1; gesture < CHR_GESTURE_COUNT; ++gesture)
+        if (filled(&c->pack, chr_pose_slot(gesture), 1)) c->features |= CHR_HAS_POSES;
     if (filled(&c->pack, SL_EAR_L, 3) && filled(&c->pack, SL_EAR_R, 3)) c->features |= CHR_HAS_EARS;
     if (filled(&c->pack, SL_TAIL, 1)) c->features |= CHR_HAS_TAIL;
     if (filled(&c->pack, SL_ARM_L, CHR_ARM_STATES) && filled(&c->pack, SL_ARM_R, CHR_ARM_STATES)) c->features |= CHR_HAS_ARMS;
@@ -1631,6 +1651,7 @@ void chr_set_phase(chr_t *c, chr_phase_t phase)
     /* From speaking straight to listening while she could still be heard: perhaps someone barged in. */
     c->cut_ms = before == CHR_PHASE_SPEAKING && phase == CHR_PHASE_LISTENING && c->silent_ms < 180.0f ? 0.0f : -1.0f;
     if (before == CHR_PHASE_IDLE) {
+        c->no_bye = false;
         /* Called out of a doze she stretches (company()); otherwise her eyes light up. */
         const bool slept = c->dozing;
         company(c, 0.25f, 0.05f);
@@ -1663,8 +1684,8 @@ void chr_return(chr_t *c, bool show)
     c->pet = c->squish = c->sulk_ms = 0.0f;
     c->pokes = 0;
     c->idle_in = maxf(c->idle_in, 3000.0f);
-    /* (Asleep she sleeps on.) */
-    c->gesture = c->dozing ? CHR_GESTURE_SLEEP : CHR_GESTURE_NONE;
+    /* (Asleep she sleeps on; a scene's picture stays.) */
+    c->gesture = c->directed ? c->direct_gesture : c->dozing ? CHR_GESTURE_SLEEP : CHR_GESTURE_NONE;
     if (c->pose && c->pose != c->gesture) pose_enter(c, 0);
     c->swing = c->swing_v = 0.0f;
     c->head_known = false;
@@ -1699,7 +1720,126 @@ void chr_woken(chr_t *c, bool stretch)
     if (!c) return;
     c->dozing = false;
     company(c, 0.25f, 0.0f);
-    if (stretch && talk_phase(c) == CHR_PHASE_IDLE) chr_cue(c, CHR_CUE_STRETCH, 0);
+    if (stretch && !c->seated && talk_phase(c) == CHR_PHASE_IDLE) chr_cue(c, CHR_CUE_STRETCH, 0);
+}
+
+void chr_direct(chr_t *c, chr_gesture_t gesture, chr_eyes_t eyes, float blush)
+{
+    if (!c || gesture >= CHR_GESTURE_COUNT) return;
+    if (!c->directed || c->direct_gesture != gesture) CHR_MARK("DIRECT %u", (unsigned)gesture);
+    c->directed = true;
+    c->direct_gesture = (uint8_t)gesture;
+    c->direct_eyes = (uint8_t)eyes;
+    c->direct_blush = blush;
+    c->dozing = false;
+    c->cue = CHR_CUE_NONE;
+}
+
+void chr_undirect(chr_t *c)
+{
+    if (!c || !c->directed) return;
+    CHR_MARK("UNDIRECT");
+    c->directed = false;
+    c->idle_in = maxf(c->idle_in, 4000.0f);
+}
+
+bool chr_directed(const chr_t *c) { return c && c->directed; }
+
+bool chr_posed(const chr_t *c, chr_gesture_t gesture)
+{
+    if (!c || c->change_ms >= 0.0f) return false;
+    if (gesture == CHR_GESTURE_NONE) return !c->pose;
+    return c->pose == gesture || chr_pack_slot(&c->pack, chr_pose_slot(gesture)) == CHR_NO_SPRITE;
+}
+
+bool chr_fetch(chr_t *c, const uint8_t *gestures, unsigned count)
+{
+    const chr_shelf_t *shelf = c ? c->pack.shelf : NULL;
+    if (!shelf) return true;
+    uint16_t ids[3];
+    unsigned n = 0;
+    for (unsigned i = 0; i < count && n < 3U; ++i) {
+        if (!gestures[i] || gestures[i] >= CHR_GESTURE_COUNT) continue;
+        const unsigned slot = chr_pose_slot(gestures[i]);
+        if (chr_pack_slot(&c->pack, slot) != CHR_NO_SPRITE) ids[n++] = (uint16_t)chr_pack_slot(&c->pack, slot);
+    }
+    const uint16_t kept[2] = {c->picture, c->picture_under};
+    return !n || shelf->want(shelf->ctx, ids, n, kept, 2) == CHR_SHELF_READY;
+}
+
+void chr_seat(chr_t *c, int16_t x, int16_t y)
+{
+    if (!c) return;
+    c->seated = true;
+    c->raised = false;
+    c->dozing = false;
+    c->anchor_x = (float)x;
+    c->anchor_y = (float)y;
+}
+
+void chr_sleepy(chr_t *c, bool sleepy)
+{
+    if (c) c->sleepy = sleepy;
+}
+
+void chr_crease(chr_t *c, float strength, uint32_t fade_ms)
+{
+    if (!c) return;
+    c->crease = clampf(strength, 0.0f, 1.0f);
+    c->crease_fade = fade_ms ? c->crease * 1000.0f / (float)fade_ms : 0.0f;
+}
+
+void chr_props(chr_t *c, uint32_t props)
+{
+    if (c) c->props = (uint8_t)(c->seated ? props & (CHR_PROP_CUP | CHR_PROP_NOTE_OPEN | CHR_PROP_NOTE_SHUT | CHR_PROP_CAKE) : 0U);
+}
+
+void chr_candle(chr_t *c, bool lit)
+{
+    if (c) c->candle = lit;
+}
+
+void chr_card(chr_t *c, unsigned day)
+{
+    if (c) c->card = (uint8_t)(day == 7U ? 1U : day == 30U ? 2U : day == 100U ? 3U : day == 365U ? 4U : 0U);
+}
+
+void chr_pointer_drop(chr_t *c)
+{
+    if (!c) return;
+    c->touch = CHR_TOUCH_NONE;
+    c->region = R_WOKEN;
+}
+
+bool chr_quiet(const chr_t *c) { return c && !c->parting && c->cue == CHR_CUE_NONE && !c->down; }
+
+bool chr_parting(const chr_t *c) { return c && c->parting; }
+
+void chr_no_bye(chr_t *c)
+{
+    if (c) c->no_bye = true;
+}
+
+void chr_glance(chr_t *c, int16_t x, int16_t y)
+{
+    if (!c) return;
+    const float dx = (float)x - c->anchor_x, dy = (float)y - c->anchor_y;
+    const int32_t gx = (int32_t)(clampf(dx / 300.0f, -1, 1) * 100.0f), gy = (int32_t)(clampf((dy - c->fig.eye_y) / 220.0f, -1, 1) * 100.0f);
+    chr_cue(c, CHR_CUE_LOOK, (int32_t)(((uint32_t)(uint16_t)(int16_t)gy << 16) | (uint16_t)(int16_t)gx));
+}
+
+void chr_steam(chr_t *c, float strength, float lean)
+{
+    if (!c) return;
+    c->steam_want = clampf(strength, 0.0f, 1.0f);
+    c->lean_want = clampf(lean, 0.0f, 1.0f);
+}
+
+void chr_turn_page(chr_t *c)
+{
+    if (!c || (!c->fig.page_x && !c->fig.page_y) || !chr_fx_drawn(c, FX_GLINT)) return;
+    chr_particle_t *q = chr_spark(c, FX_GLINT, (float)c->fig.page_x, (float)c->fig.page_y, 0.0f, 450.0f, 0.8f);
+    if (q) q->fade_in = 60.0f;
 }
 
 void chr_set_level(chr_t *c, uint8_t level)
@@ -2187,6 +2327,7 @@ static void idle_life(chr_t *c, float dt)
     }
     /* Something small to do. */
     const bool busy = talk_phase(c) != CHR_PHASE_IDLE || c->cue || c->touch != CHR_TOUCH_NONE || c->release_ms < 2500.0f ||
+                      c->directed ||
                       (c->conditions & (CHR_ALARM | CHR_RINGING | CHR_IN_CALL | CHR_OFFLINE | CHR_CONNECTING | CHR_STARTING));
     if (busy) return;
     if ((c->idle_in -= dt) > 0.0f) return;
@@ -2371,7 +2512,8 @@ static void parting_step(chr_t *c, float dt)
     if (heard && !called && c->parting_ms < PART_MOST_MS) return;
     c->parting = false;
     c->alone_ms = 0.0f;
-    if (!called && !(c->conditions & CHR_OFFLINE)) chr_cue(c, CHR_CUE_BYE, 0);
+    if (!called && !(c->conditions & CHR_OFFLINE) && !c->no_bye) chr_cue(c, CHR_CUE_BYE, 0);
+    c->no_bye = false;
 }
 
 static void finish(chr_t *c, float dt)
@@ -2462,6 +2604,13 @@ size_t chr_step(chr_t *c, uint32_t dt_ms, chr_rect_t damage[CHR_DAMAGE_MAX])
         c->cue_age += dt;
         if (c->cue_age >= c->cue_len) c->cue = CHR_CUE_NONE;
     }
+    if (c->crease > 0.0f) c->crease = maxf(0.0f, c->crease - c->crease_fade * dt * 0.001f);
+    /* The steam comes and goes over a moment, faster as she sips; it bends away fast as she blows, and slowly back. */
+    c->steam += (c->steam_want - c->steam) * (1.0f - expf(-dt / (c->steam_want < c->steam ? 150.0f : 500.0f)));
+    c->lean += (c->lean_want - c->lean) * (1.0f - expf(-dt / (c->lean_want > c->lean ? 120.0f : 500.0f)));
+    if (c->steam < 0.01f && c->steam_want == 0.0f) c->steam = 0.0f;
+    c->steam_ms = c->steam > 0.0f ? c->steam_ms + dt : 0.0f;
+    c->candle_ms = c->candle ? c->candle_ms + dt : 0.0f;
     sound(c, dt);
     parting_step(c, dt);
     touch_step(c, dt);

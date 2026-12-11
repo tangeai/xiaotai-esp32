@@ -3,6 +3,7 @@
 #include "platform_internal.h"
 #include "xiaotai/framework.h"
 #include "xiaotai/json.h"
+#include "xiaotai/port/log.h"
 #include "xiaotai/port/sys.h"
 
 #define PROFILE_RETRY_US INT64_C(15000000)
@@ -17,6 +18,10 @@ static uint32_t next_id;
 /* An even value is a queued opaque ticket; the owner marks its turn odd
  * before it reads platform state or borrows the draft slot. */
 static atomic_uint owner_turn;
+/* Servers from before hw_rev, firmware_family and build_number decode
+ * strictly and refuse the whole document with 400. The last document said
+ * whether it carried any of them; once refused, this run sends without. */
+static atomic_bool extended, lean;
 
 size_t platform_profile_body_limit(void)
 {
@@ -73,22 +78,78 @@ size_t xiaotai_platform_scene_parts(const char *activity, const char *scene, cha
     return appended;
 }
 
+/* Decimal without leading zeros ("0" itself allowed); returns the digits read. */
+static size_t number(const char *text)
+{
+    size_t n = 0;
+    while (text[n] >= '0' && text[n] <= '9') ++n;
+    return n && (n == 1U || text[0] != '0') ? n : 0;
+}
+
+xiaotai_platform_version_t xiaotai_platform_firmware_version(const char *version, char *core, size_t capacity,
+                                                             uint32_t *build)
+{
+    if (!version || !core || !build) return XIAOTAI_PLATFORM_VERSION_NONE;
+    size_t length = 0;
+    for (int part = 0; part < 3; ++part) {
+        if (part && version[length++] != '.') return XIAOTAI_PLATFORM_VERSION_NONE;
+        const size_t digits = number(version + length);
+        if (!digits) return XIAOTAI_PLATFORM_VERSION_NONE;
+        length += digits;
+    }
+    const char *suffix = version + length;
+    if ((*suffix && *suffix != '-' && *suffix != '+') || length >= capacity ||
+        length >= XIAOTAI_PLATFORM_VERSION_MAX) return XIAOTAI_PLATFORM_VERSION_NONE;
+    memcpy(core, version, length);
+    core[length] = '\0';
+    if (!*suffix) *build = XIAOTAI_PLATFORM_BUILD_RELEASE;
+    else if (!strcmp(suffix, "-dev")) *build = XIAOTAI_PLATFORM_BUILD_DEV;
+    else {
+        const size_t digits = strncmp(suffix, "-rc.", 4) ? 0 : number(suffix + 4);
+        if (!digits || digits > 3U || suffix[4 + digits] || suffix[4] == '0') return XIAOTAI_PLATFORM_VERSION_CORE;
+        uint32_t n = 0;
+        for (size_t i = 0; i < digits; ++i) n = n * 10U + (uint32_t)(suffix[4 + i] - '0');
+        *build = n;
+    }
+    return XIAOTAI_PLATFORM_VERSION_BUILD;
+}
+
 int platform_profile_document(char *out, size_t capacity)
 {
     xiaotai_json_writer_t json;
     xiaotai_json_writer_init(&json, out, capacity);
     xiaotai_json_object_begin(&json, NULL);
+    const bool full = !atomic_load(&lean);
+    bool extra = false;
     if (platform.config.chip_model && platform.config.board_model) {
         xiaotai_json_object_begin(&json, "hardware");
         xiaotai_json_put_string(&json, "chip_model", platform.config.chip_model);
         xiaotai_json_put_string(&json, "board_model", platform.config.board_model);
+        if (full && platform.config.hw_rev) {
+            xiaotai_json_put_string(&json, "hw_rev", platform.config.hw_rev);
+            extra = true;
+        }
         xiaotai_json_object_end(&json);
+    }
+    if (full && platform.config.firmware_family) {
+        xiaotai_json_put_string(&json, "firmware_family", platform.config.firmware_family);
+        extra = true;
     }
     if (!platform.config.profile_omit_firmware_version) {
         xiaotai_firmware_t firmware;
         xiaotai_firmware(&firmware);
-        xiaotai_json_put_string(&json, "firmware_version", firmware.version ? firmware.version : "unknown");
+        char version[XIAOTAI_PLATFORM_VERSION_MAX];
+        uint32_t build = 0;
+        /* Any other text is ignored by the server; leave it out. */
+        const xiaotai_platform_version_t kind =
+            xiaotai_platform_firmware_version(firmware.version, version, sizeof(version), &build);
+        if (kind != XIAOTAI_PLATFORM_VERSION_NONE) xiaotai_json_put_string(&json, "firmware_version", version);
+        if (full && kind == XIAOTAI_PLATFORM_VERSION_BUILD) {
+            xiaotai_json_put_int(&json, "build_number", build);
+            extra = true;
+        }
     }
+    atomic_store(&extended, extra);
     xiaotai_json_object_begin(&json, "profiles");
     xiaotai_json_object_end(&json);
     xiaotai_json_object_end(&json);
@@ -224,12 +285,16 @@ static void reply(const xiaotai_platform_reply_t *r, void *ctx)
     const int32_t code = r->code;
     const int status = r->http_status;
     const bool unbound = valid && status == 410 && code == XIAOTAI_PLATFORM_CODE_UNBOUND;
+    bool shrink = false;
     platform_lock();
     const bool current = platform_profile_current(id);
     if (current) {
         if ((r->result == XIAOTAI_ERR_PLATFORM_GATED && platform.profile.held_before_wire) ||
             (r->result == XIAOTAI_ERR_BUSY && platform.config.defer_background_while_active)) postpone();
-        else {
+        else if (valid && status == 400 && atomic_load(&extended) && !atomic_exchange(&lean, true)) {
+            shrink = true; /* resent at once, not counted as an attempt */
+            postpone();
+        } else {
             const bool ok = valid && status == 200 && code == 200;
             const bool retry = !status || status == 429 || (status >= 500 && status < 600) ||
                 (status == 200 && platform.config.profile_retry_business_errors &&
@@ -238,6 +303,7 @@ static void reply(const xiaotai_platform_reply_t *r, void *ctx)
         }
     }
     platform_unlock();
+    if (shrink) XIAOTAI_LOGW("platform", "profile lean code=%ld", (long)code);
     if (current && unbound) platform_binding_request_lost(r->generation);
     platform_wake();
 }
@@ -311,4 +377,6 @@ void platform_profile_reset(void)
         else if (atomic_compare_exchange_strong(&owner_turn, &current, 0U)) break;
     }
     scene_count = 0;
+    atomic_store(&extended, false);
+    atomic_store(&lean, false);
 }

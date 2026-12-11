@@ -16,6 +16,7 @@
 // Replaces legacy: tests/regression/test_voice_reliability.py::test_mqtt_lifetime
 // Replaces legacy: tests/regression/test_queued_http.py
 #include <assert.h>
+#include <limits.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
@@ -89,6 +90,7 @@ static atomic_uint profile_hold_ticket, profile_hold_generation;
 static atomic_bool profile_worker_paused;
 static atomic_uint profile_requests, profile_events, profile_ready_events, profile_writes;
 static atomic_int profile_http, profile_code;
+static unsigned profile_refusals; /* first profile requests answered 400/40000 */
 static _Atomic(const char *) profile_raw_reply;
 static atomic_int_fast64_t profile_budget_clock_us;
 static atomic_bool profile_budget_checked;
@@ -127,6 +129,15 @@ static void take_profile_hold(void)
     atomic_store(&profile_hold_generation, xiaotai_identity_generation());
     assert(xiaotai_platform_signaling_hold(hold_done, &hold_results, &ticket) == XIAOTAI_OK && ticket);
     atomic_store(&profile_hold_ticket, ticket);
+}
+
+/* A release candidate's version: the profile sends it as "0.5.4" and build 2. */
+void __real_xiaotai_firmware(xiaotai_firmware_t *info);
+void __wrap_xiaotai_firmware(xiaotai_firmware_t *info);
+void __wrap_xiaotai_firmware(xiaotai_firmware_t *info)
+{
+    __real_xiaotai_firmware(info);
+    if (info) info->version = "0.5.4-rc.2";
 }
 
 xiaotai_err_t __real_xiaotai_http_create(const xiaotai_http_options_t *options, xiaotai_http_t **client);
@@ -449,8 +460,10 @@ static void response(void *ctx, const xiaotai_http_host_request_t *r, xiaotai_ht
     } else if (!strcmp(r->url, "http://fixture/device/v1/device/profile")) {
         assert(r->method == XIAOTAI_HTTP_POST && !strncmp(header(r, "Authorization"), "Bearer ", 7));
         if (profile_hold_at != PROFILE_NO_HOLD) assert(!status().held);
-        const int status = profile_fixture ? atomic_load(&profile_http) : 200;
-        const int code = profile_fixture ? atomic_load(&profile_code) : 200;
+        /* An older server refusing members it does not know. */
+        const bool refused = profile_fixture && atomic_load(&profile_requests) < profile_refusals;
+        const int status = refused ? 400 : profile_fixture ? atomic_load(&profile_http) : 200;
+        const int code = refused ? 40000 : profile_fixture ? atomic_load(&profile_code) : 200;
         if (profile_fixture) {
             assert(!strcmp(header(r, "Authorization"), "Bearer fixture-token"));
             assert(r->body_size < sizeof(profile_body) && r->body_size > 0 && atomic_load(&online));
@@ -2296,7 +2309,11 @@ static void profile_response_matrix(xiaotai_platform_config_t *config)
     config->profile_requires_ready = true; /* Control when the first attempt takes its budget. */
     assert(config->auth_failure == XIAOTAI_PLATFORM_AUTH_FAILURE_IGNORE);
     wire_boot(config);
-    for (size_t i = 0; i < sizeof(terminal) / sizeof(terminal[0]); ++i) {
+    const unsigned finished = sizeof(terminal) / sizeof(terminal[0]);
+    unsigned sent = 0;
+    for (size_t i = 0; i < finished; ++i) {
+        /* The 400 is sent twice: once more without the newer members. */
+        sent += terminal[i].status == 400 ? 2U : 1U;
         atomic_store(&profile_http, terminal[i].status);
         atomic_store(&profile_raw_reply, terminal[i].body);
         if (i == 0) {
@@ -2308,18 +2325,18 @@ static void profile_response_matrix(xiaotai_platform_config_t *config)
         waits(&profile_events, (unsigned)i + 1U);
         settle_exchanges();
         profile_advance(INT64_C(15100000));
-        assert(atomic_load(&profile_budget_checked) && atomic_load(&profile_requests) == i + 1U);
+        assert(atomic_load(&profile_budget_checked) && atomic_load(&profile_requests) == sent);
         assert(!atomic_load(&profile_ready_events) && !atomic_load(&needed) && !atomic_load(&offline));
         assert(!status().profile_ready && status().phase == XIAOTAI_PLATFORM_ONLINE);
     }
 
-    const unsigned first = sizeof(terminal) / sizeof(terminal[0]) + 1U;
+    const unsigned first = sent + 1U;
     atomic_store(&profile_http, 500);
     atomic_store(&profile_raw_reply, "{\"code\":200}");
     profile_job("refresh");
     waits(&profile_requests, first);
     signal_pump();
-    assert(atomic_load(&profile_events) == first - 1U && !status().profile_ready);
+    assert(atomic_load(&profile_events) == finished && !status().profile_ready);
     profile_advance(INT64_C(14500000));
     assert(atomic_load(&profile_requests) == first);
     atomic_store(&profile_http, 429);
@@ -2328,10 +2345,10 @@ static void profile_response_matrix(xiaotai_platform_config_t *config)
     waits(&profile_requests, first + 1U);
     signal_pump();
     profile_advance(INT64_C(14500000));
-    assert(atomic_load(&profile_requests) == first + 1U && atomic_load(&profile_events) == first - 1U);
+    assert(atomic_load(&profile_requests) == first + 1U && atomic_load(&profile_events) == finished);
     atomic_store(&profile_http, 0);
     profile_advance(INT64_C(600000));
-    waits(&profile_events, first);
+    waits(&profile_events, finished + 1U);
     settle_exchanges();
     profile_advance(INT64_C(15100000));
     assert(atomic_load(&profile_requests) == first + 2U && !atomic_load(&profile_ready_events));
@@ -2434,7 +2451,11 @@ static void wire_profile_case(xiaotai_platform_config_t *c, const char *which)
     if (!strcmp(which, "wire_profile_reply_pressure")) return profile_response_pressure(c, PROFILE_PRESSURE_SUCCESS);
     if (!strcmp(which, "wire_profile_reply_pressure_stale")) return profile_response_pressure(c, PROFILE_PRESSURE_STALE);
     if (!strcmp(which, "wire_profile_reply_pressure_retry")) return profile_response_pressure(c, PROFILE_PRESSURE_RETRY);
-    const bool mz28 = !strcmp(which, "wire_profile_mz28");
+    const bool lean = !strcmp(which, "wire_profile_lean");
+    const bool lean_refused = !strcmp(which, "wire_profile_lean_refused");
+    const bool lean_plain = !strcmp(which, "wire_profile_lean_plain");
+    profile_refusals = lean ? 1U : lean_refused || lean_plain ? UINT_MAX : 0U;
+    const bool mz28 = lean_plain || !strcmp(which, "wire_profile_mz28");
     const bool retry = !strcmp(which, "wire_profile_retry");
     const bool biz_retry = !strcmp(which, "wire_profile_biz_retry");
     const bool no_biz_retry = !strcmp(which, "wire_profile_no_biz_retry");
@@ -2457,7 +2478,7 @@ static void wire_profile_case(xiaotai_platform_config_t *c, const char *which)
     atomic_store(&profile_http, unbound ? 410 : retry ? 503 : no_retry ? 503 : 200);
     atomic_store(&profile_code, unbound ? 6006 : biz_retry || no_biz_retry ? 50000 : retry || no_retry ? 0 : 200);
     c->profile_omit_firmware_version = mz28;
-    if (mz28) c->chip_model = c->board_model = NULL;
+    if (mz28) c->chip_model = c->board_model = c->hw_rev = c->firmware_family = NULL;
     c->profile_attempts = no_retry ? 1 : 3;
     c->profile_retry_business_errors = biz_retry;
     c->defer_background_while_active = defer;
@@ -2546,7 +2567,7 @@ static void wire_profile_case(xiaotai_platform_config_t *c, const char *which)
         if (capped) assert(!status().profile_ready && !atomic_load(&profile_requests));
         else {
             assert(status().profile_ready && atomic_load(&profile_requests) == 1 && atomic_load(&profile_writes) == 3);
-            assert(strlen(profile_body) == 1102 && strstr(profile_body, "\"stream\":{\"pad\":") &&
+            assert(strlen(profile_body) == 1167 &&strstr(profile_body, "\"stream\":{\"pad\":") &&
                    strstr(profile_body, "\"call\":{\"pad\":") && strstr(profile_body, "\"voip\":{\"pad\":"));
         }
         settle_exchanges();
@@ -2661,6 +2682,26 @@ static void wire_profile_case(xiaotai_platform_config_t *c, const char *which)
             waits(&profile_events, 2);
             assert(status().profile_ready && atomic_load(&profile_requests) == 2);
         }
+    } else if (profile_refusals) {
+        /* One resend without hw_rev, firmware_family and build_number, kept for
+         * the rest of the run; a document without them is never resent. */
+        static const char lean_body[] = "{\"hardware\":{\"chip_model\":\"Fixture chip\",\"board_model\":\"Fixture board\"},"
+            "\"firmware_version\":\"0.5.4\",\"profiles\":{\"call\":{\"own\":1,\"first\":2,\"second\":3}}}";
+        waits(&profile_events, 1);
+        signal_pump();
+        xiaotai_platform_stats_t stats;
+        xiaotai_platform_stats(&stats);
+        if (lean) {
+            assert(status().profile_ready && atomic_load(&profile_requests) == 2 && !stats.profile_failures);
+            assert(!strcmp(profile_body, lean_body));
+            profile_job("refresh");
+            waits(&profile_events, 2);
+            assert(status().profile_ready && atomic_load(&profile_requests) == 3 && !strcmp(profile_body, lean_body));
+        } else {
+            assert(!status().profile_ready && stats.profile_failures == 1);
+            assert(atomic_load(&profile_requests) == (lean_plain ? 1U : 2U));
+            if (lean_refused) assert(!strcmp(profile_body, lean_body));
+        }
     } else if (unbound) {
         waits(&needed, 1);
         assert(status().phase == XIAOTAI_PLATFORM_UNBOUND && !status().profile_ready &&
@@ -2670,8 +2711,9 @@ static void wire_profile_case(xiaotai_platform_config_t *c, const char *which)
         waits(&profile_events, 1);
         assert(status().profile_ready && atomic_load(&profile_ready_events) == 1 && atomic_load(&profile_requests) == 1);
         if (mz28) assert(!strcmp(profile_body, "{\"profiles\":{\"call\":{\"own\":1,\"first\":2,\"second\":3}}}"));
-        else assert(!strcmp(profile_body, "{\"hardware\":{\"chip_model\":\"Fixture chip\",\"board_model\":\"Fixture board\"},"
-                    "\"firmware_version\":\"host\",\"profiles\":{\"call\":{\"own\":1,\"first\":2,\"second\":3}}}"));
+        else assert(!strcmp(profile_body, "{\"hardware\":{\"chip_model\":\"Fixture chip\",\"board_model\":\"Fixture board\","
+                    "\"hw_rev\":\"1.0.1\"},\"firmware_family\":\"team/repo\",\"firmware_version\":\"0.5.4\","
+                    "\"build_number\":2,\"profiles\":{\"call\":{\"own\":1,\"first\":2,\"second\":3}}}"));
         xiaotai_platform_stats_t stats;
         xiaotai_platform_stats(&stats);
         assert(stats.profile_parts_dropped == 2 && stats.profile_reports == 1 && !stats.profile_failures);
@@ -2796,10 +2838,21 @@ int main(int argc, char **argv)
     bool matches_old = true;
     const xiaotai_platform_config_t invalid = {.chip_model = "bad\\model", .board_model = "valid"};
     assert(xiaotai_platform_configure(&invalid) == XIAOTAI_ERR_INVALID_ARG);
+    static const char rev33[] = "123456789012345678901234567890123";
+    static const char family129[] = "12345678901234567890123456789012345678901234567890123456789012345678901234567890"
+                                    "1234567890123456789012345678901234567890123456789";
+    const xiaotai_platform_config_t bad_fields[] = {{.hw_rev = ""}, {.hw_rev = "1\"0"}, {.hw_rev = rev33},
+        {.firmware_family = ""}, {.firmware_family = "team\\repo"}, {.firmware_family = "line\nbreak"},
+        {.firmware_family = family129}};
+    for (size_t i = 0; i < sizeof(bad_fields) / sizeof(*bad_fields); ++i)
+        assert(xiaotai_platform_configure(&bad_fields[i]) == XIAOTAI_ERR_INVALID_ARG);
+    assert(xiaotai_platform_configure(&(const xiaotai_platform_config_t){.hw_rev = rev33 + 1,
+               .firmware_family = family129 + 1}) == XIAOTAI_OK);
+    assert(xiaotai_platform_configure(NULL) == XIAOTAI_OK);
     assert(xiaotai_kv_init() == XIAOTAI_OK);
     xiaotai_clock_host_answer(WALL_SECONDS * 1000, 0);
     xiaotai_platform_config_t config = {.discovery_url = "https://fixture/services", .retry_ms = XIAOTAI_PLATFORM_NO_RETRY,
-        .chip_model = "Fixture chip", .board_model = "Fixture board"};
+        .chip_model = "Fixture chip", .board_model = "Fixture board", .hw_rev = "1.0.1", .firmware_family = "team/repo"};
     if (!strcmp(which, "expiry")) { expiry(); return 0; }
     if (!strncmp(which, "wire_", 5)) {
         wire_fixture = true;

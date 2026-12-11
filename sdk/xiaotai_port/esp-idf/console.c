@@ -45,6 +45,7 @@ static TickType_t ticks(uint32_t ms)
 
 xiaotai_err_t console_io_open(size_t rx)
 {
+    if (console_backend) return console_backend->open(rx);
 #if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
     if (!usb_serial_jtag_is_driver_installed()) {
         usb_serial_jtag_driver_config_t settings = {.tx_buffer_size = 512, .rx_buffer_size = rx};
@@ -92,6 +93,10 @@ xiaotai_err_t console_io_open(size_t rx)
 void xiaotai_console_info(xiaotai_console_info_t *info)
 {
     if (!info) return;
+    if (console_backend) {
+        *info = (xiaotai_console_info_t){.device = console_backend->device, .present = true};
+        return;
+    }
 #if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
     *info = (xiaotai_console_info_t){.device = "usb-serial", .present = true};
 #elif PORT_UART
@@ -105,6 +110,7 @@ void xiaotai_console_info(xiaotai_console_info_t *info)
 
 size_t console_io_read(char *data, size_t size, uint32_t ms)
 {
+    if (console_backend) return console_backend->read(data, size, ms);
 #if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
     const int n = usb_serial_jtag_read_bytes(data, size, ticks(ms));
     return n > 0 ? (size_t)n : 0;
@@ -133,6 +139,7 @@ size_t console_io_read(char *data, size_t size, uint32_t ms)
 
 bool console_io_connected(void)
 {
+    if (console_backend) return console_backend->connected();
 #if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
     return usb_serial_jtag_is_connected();
 #elif PORT_UART
@@ -144,6 +151,7 @@ bool console_io_connected(void)
 
 xiaotai_err_t console_io_flush(void)
 {
+    if (console_backend) return console_backend->flush();
 #if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
     if (fflush(stdout) != 0) return XIAOTAI_FAIL;
     return usb_serial_jtag_wait_tx_done(ticks(XIAOTAI_CONSOLE_WRITE_TIMEOUT_MS));
@@ -158,6 +166,7 @@ xiaotai_err_t console_io_flush(void)
 xiaotai_err_t console_io_write(const char *data, size_t size, size_t *accepted)
 {
     *accepted = 0;
+    if (console_backend) return console_backend->write(data, size, accepted);
 #if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
     const TickType_t timeout = ticks(XIAOTAI_CONSOLE_WRITE_TIMEOUT_MS);
     if (!usb_serial_jtag_is_connected()) return XIAOTAI_FAIL;

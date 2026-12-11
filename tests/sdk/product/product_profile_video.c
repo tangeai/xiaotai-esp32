@@ -170,9 +170,19 @@ static void check_document(const xiaotai_http_host_request_t *request)
     const int hardware = field(&doc, 0, "hardware");
     string(&doc, hardware, "chip_model", "ESP32-S3");
     string(&doc, hardware, "board_model", expected_board);
+    string(&doc, hardware, "hw_rev", PRODUCT_TEST_PROFILE_REVISION);
+    string(&doc, 0, "firmware_family", "tangeai/xiaotai-esp32");
+    /* The server keeps only "X.Y.Z"; the host port's version ("host") is not one, so neither field is sent. */
     xiaotai_firmware_t firmware;
     xiaotai_firmware(&firmware);
-    string(&doc, 0, "firmware_version", firmware.version ? firmware.version : "unknown");
+    char version[XIAOTAI_PLATFORM_VERSION_MAX];
+    uint32_t build = 0;
+    const xiaotai_platform_version_t kind =
+        xiaotai_platform_firmware_version(firmware.version, version, sizeof(version), &build);
+    if (kind == XIAOTAI_PLATFORM_VERSION_NONE) CHECK(xiaotai_json_get(&doc, 0, "firmware_version") < 0);
+    else string(&doc, 0, "firmware_version", version);
+    if (kind == XIAOTAI_PLATFORM_VERSION_BUILD) integer(&doc, 0, "build_number", build);
+    else CHECK(xiaotai_json_get(&doc, 0, "build_number") < 0);
 
     const int profiles = field(&doc, 0, "profiles");
     const int stream = field(&doc, profiles, "stream");

@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "chr_director.h"
+#include "chr_room.h"
 #include "chr_shelf.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
@@ -18,6 +19,9 @@ static const esp_partition_t *app;
 /* The driver can only read straight into internal RAM; given anything else it allocates a buffer
  * there for every call. This one is always there, and only the shelf's task uses it. */
 static uint8_t piece[PIECE] __attribute__((aligned(4)));
+/* The room's readers, one buffer each (chr_room.h), for the same reason. */
+static uint8_t room_piece[CHR_ROOM_READERS][CHR_ROOM_PIECE] __attribute__((aligned(4)));
+static const esp_partition_t *room_app;
 
 static uint32_t open_partition(void *ctx)
 {
@@ -50,8 +54,28 @@ const struct chr_pack *chr_pack_carried(void)
     return chr_shelves_pack(shelves);
 }
 
+static const uint8_t *read_room(void *ctx, unsigned reader, uint32_t at, size_t bytes)
+{
+    (void)ctx;
+    if (reader >= CHR_ROOM_READERS || bytes > CHR_ROOM_PIECE) return NULL;
+    return esp_partition_read(room_app, at, room_piece[reader], bytes) == ESP_OK ? room_piece[reader] : NULL;
+}
+
+/* The room follows the pack, at the next 4 KB (scripts/image_trailer.py). */
+bool chr_room_carried(uint16_t width, uint16_t height)
+{
+    if (!shelves || !chr_shelves_pack(shelves)) return false;
+    chr_shelves_info_t info = {0};
+    chr_shelves_info(shelves, &info);
+    room_app = esp_ota_get_running_partition();
+    if (!room_app || !info.bytes) return false;
+    const uint32_t at = (info.at + info.bytes + 4095U) & ~4095U;
+    return at < room_app->size && chr_room_open(read_room, NULL, at, width, height);
+}
+
 void chr_pack_carried_close(void)
 {
+    chr_room_close();
     chr_shelves_close(shelves);
     shelves = NULL;
 }

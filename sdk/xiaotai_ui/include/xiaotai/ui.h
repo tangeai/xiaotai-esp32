@@ -412,6 +412,18 @@ typedef struct {
  * return XIAOTAI_ERR_BUSY and leave *out empty. XIAOTAI_ERR_NOT_SUPPORTED: the backend cannot capture;
  * XIAOTAI_ERR_INVALID_STATE: another capture is in progress. */
 xiaotai_err_t xiaotai_ui_capture(uint8_t display, xiaotai_ui_capture_t *out, uint32_t timeout_ms);
+/* A part of an RGB565 display, or all of it at half size, for when a whole frame
+ * would not fit in memory: the scene is drawn again through a strip of rows and
+ * only what is kept is held. `step` 1 keeps every pixel of the rectangle; 2
+ * keeps every other row, each pixel of it the mean of two neighbours (half the
+ * width and height). The rectangle must lie on the display; its width and
+ * height must be multiples of `step`. Otherwise as xiaotai_ui_capture(). */
+typedef struct {
+    uint16_t x, y, width, height;
+    uint8_t step;
+} xiaotai_ui_capture_area_t;
+xiaotai_err_t xiaotai_ui_capture_area(uint8_t display, const xiaotai_ui_capture_area_t *area,
+                                      xiaotai_ui_capture_t *out, uint32_t timeout_ms);
 void xiaotai_ui_capture_free(xiaotai_ui_capture_t *capture);   /* [any] */
 
 /* [any] Draw and send the whole frame again; clears present_fault. */

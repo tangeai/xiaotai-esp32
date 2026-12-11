@@ -269,7 +269,26 @@ typedef struct xiaotai_theme {
     /* Opt in to wall-clock updates on HOME while it is not covered by an
      * overlay. CLOCK views use the same clock regardless of this option. */
     bool clock_on_home;
+    /* Optional. The sleep timeout has come and the screen is about to go
+     * dark (begins true): how long the theme wants to see it off first, in
+     * ms (0: at once; at most XIAOTAI_UI_FAREWELL_MAX_MS), and in *fade_ms
+     * how much of the end of that the backlight takes to fade out. The page
+     * is drawn and ticked as usual meanwhile. Any activity, a touch, an
+     * overlay or another page keeps the screen awake after all: the
+     * backlight comes back and the theme is told (begins false, fade_ms
+     * NULL). A screen that went dark after a farewell has its backlight
+     * rise over XIAOTAI_UI_WAKE_RISE_MS when it wakes, after the theme's
+     * sleep(false); every other wake is at full brightness at once. */
+    uint32_t (*farewell)(void *state, bool begins, uint32_t *fade_ms);
+    /* Optional. A sleep timeout of the theme's own, in ms, while it is
+     * shorter than the one set (0: none). It only ever shortens a timeout:
+     * a screen set never to sleep keeps awake. Asked while the screen may
+     * sleep. */
+    uint32_t (*sleep_sooner)(void *state);
 } xiaotai_theme_t;
+
+#define XIAOTAI_UI_FAREWELL_MAX_MS 10000U
+#define XIAOTAI_UI_WAKE_RISE_MS 500U
 
 /* Theme stack allowance where a display has no UI task (XIAOTAI_UI_TASK 0):
  * an owner-task handler may use XIAOTAI_FRAMEWORK_HANDLER_STACK_BYTES (3072)

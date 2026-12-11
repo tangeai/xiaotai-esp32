@@ -8,6 +8,7 @@
 #include "lvgl.h"
 #include "xiaotai/theme_compact.h"
 #include "xiaotai/theme_lcd_simple_face.h"
+#include "xiaotai/theme_lcd.h"
 
 /* Black where nothing is drawn, raised surfaces in cool greys, the brand sky
  * blue as the one accent; green, red and violet only where they mean
@@ -58,6 +59,8 @@ struct cp_layer {
     lv_obj_t *header, *body, *footer;
     lv_obj_t *title, *status, *text, *note, *timer, *clock, *date, *orb, *ring[3];
     lv_obj_t *picture, *plate, *arc, *empty, *avatar, *avatar_text;
+    lv_obj_t *figure;            /* the actor's widget, under everything on the page */
+    lv_obj_t *figure_tap;        /* where a tap on her is the orb's action */
     cp_ctl_t action[XIAOTAI_VIEW_ACTIONS_MAX];
     cp_ctl_t indicator[XIAOTAI_VIEW_INDICATORS_MAX];
     cp_ctl_t *item;              /* item_count of them */
@@ -90,6 +93,10 @@ struct cp_state {
     } st;
     uint32_t spun_ms;
     bool asleep, template_toast;
+    /* A character registered for this display (xiaotai/theme_lcd.h actors):
+     * she stands on the idle and conversation pages in place of the orb. */
+    const xiaotai_theme_lcd_actor_t *actor;
+    void *actor_state;
 };
 
 /* Design pixels (368 x 448 screen) to display pixels. */

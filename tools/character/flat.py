@@ -20,6 +20,8 @@ boxes of the eyes and the mouth, where the eyes are, where the neck ends).
 Needs numpy and Pillow.
 """
 
+from pathlib import Path
+
 import numpy as np
 from PIL import Image, ImageFilter
 
@@ -94,13 +96,21 @@ def bake(recipe, args):
         raise SystemExit("bake: a flat recipe needs --pictures <folder with the recipe's pictures>")
     root = args.pictures
     canvas_w, canvas_h = recipe["canvas"]
+    # `crop_bottom`: only the canvas above that row is baked (a figure seated behind a desk that hides the rest); her
+    # anchor is then that row, and `height` the size of what is left.
+    full_h = canvas_h
+    canvas_h = int(recipe.get("crop_bottom", canvas_h))
     height = int(recipe.get("height", 560))
+    # --height bakes her for another page: the effects, drawn for the recipe's height, and the sink follow.
+    stage = 1.0
+    if getattr(args, "height", None):
+        stage, height = args.height / height, args.height
     scale = height / canvas_h
     width = int(round(canvas_w * scale))
     centre = recipe.get("centre_x", canvas_w // 2)
     # The canvas's corner, from the anchor. `sink` puts her that many pixels below the bottom of the
     # stage, so that the cut edge of the picture stays out of sight when she hops.
-    sink = int(recipe.get("sink", 0))
+    sink = int(round(int(recipe.get("sink", 0)) * stage))
     left, top = -int(round(centre * scale)), -height + sink
     fade_part = float(recipe.get("fade", 0.05))
     rows = np.arange(-height, 0, dtype=np.float32)
@@ -111,7 +121,8 @@ def bake(recipe, args):
 
     def picture(name):
         if name not in loaded:
-            loaded[name] = keyed(root / name, (canvas_w, canvas_h))
+            rgb, alpha = keyed(root / name, (canvas_w, full_h))
+            loaded[name] = (rgb[:canvas_h].copy(), alpha[:canvas_h].copy())
         return loaded[name]
 
     def report(name, box, index):
@@ -136,13 +147,24 @@ def bake(recipe, args):
     indexed = bool(recipe.get("palette", False))
 
     wholes = {}
+    # The pictures patched over each pose's picture (its clip's frames [file, ms, "@pose"]), gathered for every pose
+    # that shows the same picture (the writing picture is also the one she peeks at you with, under other eyes).
+    patched_by = {}
+    for key, pose in recipe.get("poses", {}).items():
+        if pose.get("face"):
+            continue
+        clip = recipe.get("clips", {}).get(key, {})
+        patched_by.setdefault((pose["file"], tuple(pose.get("shift", (0, 0)))), []).extend(
+            frame[0] for part in ("enter", "loop", "leave") for frame in clip.get(part, []) if len(frame) > 2 and frame[2] == "@pose")
 
     def whole(name, slots, file, shift=(0, 0), covers=()):
         """A whole-figure picture; `shift` moves it on the canvas (a pose drawn lower than the base);
-        `covers`: pictures that are patched over it, whose pixels its box must hold as well. A picture that is
-        baked already (a pose that is also a step of a dance) is not baked again. Returns the sprite's name."""
+        `covers`: pictures that are patched over it, whose pixels its box must hold as well (with those patched
+        over any pose of the same picture). A picture that is baked already (a pose that is also a step of a dance,
+        two poses of one picture) is not baked again. Returns the sprite's name."""
         key = (file, tuple(shift))
-        if key in wholes and not covers:
+        covers = list(dict.fromkeys(list(covers) + patched_by.get(key, [])))
+        if key in wholes:
             sprites.alias(slots, wholes[key])
             return wholes[key]
         dx, dy = int(round(shift[0] * scale)), int(round(shift[1] * scale))
@@ -236,7 +258,7 @@ def bake(recipe, args):
                     rgb = rgb * (1.0 - cover) + edit_rgb * cover
                 file = file + "|" + "|".join(f"{part}={edit}" for part, edit in sorted(pose["face"].items()))
                 loaded[file] = (rgb, alpha)
-            pose_names[key] = whole(f"POSE_{key.upper()}", [pack.SLOT_POSE + index], file, pose.get("shift", (0, 0)), patched)
+            pose_names[key] = whole(f"POSE_{key.upper()}", [pack.slot_of_pose(index)], file, pose.get("shift", (0, 0)), patched)
     # A gesture played with several pictures: {"enter": [[file, ms], ...], "loop": [...], "leave": [...],
     # "style": "pop" | "soft" | "beat", "shift": [dx, dy]}. A file used twice is baked once, "@base" is
     # the base picture, "@pose" the gesture's picture from "poses"; the gesture's slot takes the first
@@ -272,7 +294,7 @@ def bake(recipe, args):
 
         enter, loop, leave = frames("enter"), frames("loop"), frames("leave")
         sprites.clip(index + 1, enter, loop, leave, pack.STYLES[clip.get("style", "pop")])
-        sprites.alias([pack.SLOT_POSE + index], (enter or loop)[0][0])
+        sprites.alias([pack.slot_of_pose(index)], (enter or loop)[0][0])
 
     # Effects: {"kind": {"file": ..., "frames": n, "scale": s, "every": k, "palette": b}} with a kind of pack.FX_NAMES.
     # The file is drawn at the stage's size already (a picture of several frames is a row of n equal cells); `scale`
@@ -283,7 +305,7 @@ def bake(recipe, args):
         if kind not in pack.FX_NAMES or kind == "puff":
             raise SystemExit(f"bake: no effect is called {kind}")
         spec = spec if isinstance(spec, dict) else {"file": spec}
-        count, size, every = int(spec.get("frames", 1)), float(spec.get("scale", 1.0)), int(spec.get("every", 1))
+        count, size, every = int(spec.get("frames", 1)), float(spec.get("scale", 1.0)) * stage, int(spec.get("every", 1))
         kept = list(range(0, count, max(every, 1)))
         if not 1 <= len(kept) <= pack.FX_FRAMES:
             raise SystemExit(f"bake: effect {kind} keeps {len(kept)} frames, at most {pack.FX_FRAMES}")
@@ -308,6 +330,68 @@ def bake(recipe, args):
     def y_of(value):
         return (value - canvas_h) * scale + sink
 
+    def words(spec):
+        """Words drawn as a picture of their own (on a card she holds up): {"text": "line|line", "box": [x0, y0, x1,
+        y1] of the canvas, "size": display pixels at the recipe's height, "colour": [r, g, b, a], "font": a path from
+        the repository's root, "weight": of a variable font}. The lines stand centred in the box, `size` * 1.35
+        apart. Returns the premultiplied picture and where its corner lies from the anchor."""
+        from PIL import ImageDraw, ImageFont
+        font = ImageFont.truetype(str(Path(__file__).resolve().parents[2] / spec["font"]), max(1, round(spec["size"] * stage)))
+        if "weight" in spec:
+            font.set_variation_by_axes([float(spec["weight"])])
+        x0, y0, x1, y1 = (x_of(spec["box"][0]), y_of(spec["box"][1]), x_of(spec["box"][2]), y_of(spec["box"][3]))
+        w, h = int(round(x1 - x0)), int(round(y1 - y0))
+        image = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(image)
+        lines = spec["text"].split("|")
+        step = spec["size"] * stage * 1.35
+        colour = tuple(spec.get("colour", (120, 80, 70, 235)))
+        for i, line in enumerate(lines):
+            y = h / 2 + (i - (len(lines) - 1) / 2) * step
+            draw.text((w / 2, y), line, font=font, fill=colour, anchor="mm")
+        cut = image.convert("RGBa")
+        box = cut.getbbox()
+        pm = np.asarray(cut.crop(box), dtype=np.float32) / 255.0
+        return pm, int(round(x0)) + box[0], int(round(y0)) + box[1]
+
+    # Things on her desk in front of her: {"cup": {"file": ..., "at": [x, y], "width": w, "squash": s, "tea": [x, y]}}
+    # with a name of pack.PROP_NAMES. The picture is cut out already (or on a green screen) and holds the thing alone;
+    # it is made `width` display pixels wide (at the recipe's height) and `squash` times as high as that would make it
+    # (a thing drawn from above, laid flat on the desk), and stands with the middle of its bottom edge at `at`, a point
+    # of the canvas (below crop_bottom: on the desk). `tea`: where the tea is in the picture, for the steam over it.
+    cups, wick = {}, None
+    for kind, spec in recipe.get("props", {}).items():
+        if kind not in pack.PROP_NAMES:
+            raise SystemExit(f"bake: no prop is called {kind}")
+        if "text" in spec:
+            pm, bx, by = words(spec)
+            name = f"PROP_{kind.upper()}"
+            report(name, sprites.add(name, [pack.SLOT_PROP + pack.PROP_NAMES.index(kind)], pm, bx, by), len(sprites.names) - 1)
+            continue
+        image = Image.open(root / spec["file"])
+        rgb, alpha = keyed(root / spec["file"], image.size)
+        cut = Image.fromarray(np.clip(premultiplied(rgb, alpha) * 255.0, 0, 255).astype(np.uint8), "RGBa")
+        box = cut.getbbox()
+        cut = cut.crop(box)
+        w = max(1, round(float(spec["width"]) * stage))
+        h = max(1, round(cut.height * w / cut.width * float(spec.get("squash", 1.0))))
+        pm = np.asarray(cut.resize((w, h), Image.LANCZOS), dtype=np.float32) / 255.0
+        bx, by = x_of(spec["at"][0]), y_of(spec["at"][1])
+        name = f"PROP_{kind.upper()}"
+        report(name, sprites.add(name, [pack.SLOT_PROP + pack.PROP_NAMES.index(kind)], pm, int(round(bx - w / 2)), int(round(by - h)),
+                                 palette=bool(spec.get("palette"))), len(sprites.names) - 1)
+        if "tea" in spec:
+            tx, ty = spec["tea"]
+            cups[0] = (bx + (tx - box[0] - cut.width / 2) * w / cut.width, by - h + (ty - box[1]) * h / cut.height)
+        if "wick" in spec:
+            wx, wy = spec["wick"]
+            wick = (bx + (wx - box[0] - cut.width / 2) * w / cut.width, by - h + (wy - box[1]) * h / cut.height)
+    # Where the tea is in her hands, in each picture of a cup of tea: the pose's "cup", a point of the canvas.
+    for i, key in enumerate(("tea_low", "tea_lift", "tea_blow", "tea_sip", "tea_relax", "tea_window", "tea_offer")):
+        mark = recipe.get("poses", {}).get(key, {}).get("cup")
+        if mark:
+            cups[i + 1] = (x_of(mark[0]), y_of(mark[1]))
+
     eye_l, eye_r, mouth = marks["eye_l"], marks["eye_r"], marks["mouth"]
     apart = x_of(eye_l[0]) - x_of(eye_r[0])
     eye_y = y_of((eye_l[1] + eye_r[1]) / 2)
@@ -328,6 +412,20 @@ def bake(recipe, args):
         layout.update(hand_lx=x_of(marks["hand_l"][0]), hand_ly=y_of(marks["hand_l"][1]), hand_half=marks["hand_half"] * scale)
     if "hand_r" in marks:
         layout.update(hand_rx=x_of(marks["hand_r"][0]), hand_ry=y_of(marks["hand_r"][1]), hand_half=marks["hand_half"] * scale)
+    for i, (x, y) in cups.items():
+        layout.update({f"cup{i}_x": x, f"cup{i}_y": y})
+    if wick:
+        layout.update(wick_x=wick[0], wick_y=wick[1])
+    page = recipe.get("poses", {}).get("read", {}).get("page")
+    if page:
+        layout.update(page_x=x_of(page[0]), page_y=y_of(page[1]))
+    # The poses whose face lies where the base picture's does ("own_eyes": true), for her own eyes over theirs.
+    faces = [0, 0, 0]
+    for key, spec in recipe.get("poses", {}).items():
+        if spec.get("own_eyes") is True and key in pack.POSE_NAMES:
+            n = pack.POSE_NAMES.index(key)
+            faces[n // 15] |= 1 << (n % 15)
+    layout.update(face_poses0=faces[0], face_poses1=faces[1], face_poses2=faces[2])
     sprites.write(args.out, height, layout)
     whole_bytes = sum(sprites.size_of(i) for i, name in enumerate(sprites.names) if name == "BODY" or name.startswith("POSE_"))
     print(f"whole-figure pictures: {whole_bytes // 1024} KB of the pack")

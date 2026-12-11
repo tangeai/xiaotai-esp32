@@ -37,6 +37,7 @@ if(ESP_PLATFORM)
              "esp-idf/clock.c" "esp-idf/mem_diag.c" "esp-idf/console.c" "esp-idf/log.c"
              "common/clock_gate.c" "common/clock_ntp.c" "common/console_text.c" "common/kv_worker.c"
              "common/port_report.c" "common/log_gate.c" "common/log_store.c" "esp-idf/scratch.c"
+             "esp-idf/cache_arbiter.c"
              ${native_http}
              ${native_mqtt}
         INCLUDE_DIRS "include" "esp-idf/include"
@@ -46,6 +47,8 @@ if(ESP_PLATFORM)
                       esp_partition
                       esp_driver_uart esp_driver_usb_serial_jtag ${native_http_requires}
     )
+    # Nothing calls into esp-idf/cache_arbiter.c; keep its start-up constructor.
+    target_link_options(${COMPONENT_LIB} INTERFACE "LINKER:-u,xiaotai_port_cache_arbiter_link")
     # Only the new product entry selects this, after legacy hooks and adapters are removed.
     if(XIAOTAI_PORT_V3_PRODUCT)
         target_compile_definitions(${COMPONENT_LIB} PRIVATE XIAOTAI_PORT_NATIVE_STARTUP=1)
