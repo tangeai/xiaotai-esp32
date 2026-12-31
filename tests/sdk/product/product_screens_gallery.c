@@ -230,7 +230,7 @@ static void notice_pages(void)
         {.label = "媒体", .intent = "gallery.none"},
     };
     static const xiaotai_view_item_t facts[] = {
-        {.label = "SSID", .detail = "TP-LINK_5G_办公室"}, {.label = "IP", .detail = "192.168.31.207"},
+        {.label = "SSID", .detail = "TP-LINK_5G_办公室会议室_123"}, {.label = "IP", .detail = "192.168.31.207"},
         {.label = "信号", .detail = "-58 dBm"}, {.label = "设备号", .detail = "host-device"},
         {.label = "平台服务", .detail = "https://device.example.invalid/services/v1"},
     };

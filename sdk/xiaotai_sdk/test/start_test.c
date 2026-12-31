@@ -83,7 +83,8 @@ const xiaotai_application_t *const xiaotai_selected_applications[] = {&CLOCK, &H
 const size_t xiaotai_selected_application_count = 2;
 const xiaotai_config_t xiaotai_product_config = {.home = "companion", .start_failure_restart_ms = XIAOTAI_START_HALT};
 /* What the test's board manifest declares; the board's parts below vary. */
-const uint32_t xiaotai_board_declared_needs = XIAOTAI_NEED_AUDIO_OUT | XIAOTAI_NEED_CAMERA;
+const uint32_t xiaotai_board_declared_needs = XIAOTAI_NEED_AUDIO_OUT | XIAOTAI_NEED_CAMERA |
+                                              XIAOTAI_NEED_TOUCH | XIAOTAI_NEED_KEY;
 
 int main(void)
 {
@@ -116,6 +117,20 @@ int main(void)
     s_board_needs = XIAOTAI_NEED_AUDIO_OUT;
     CHECK(xiaotai_start(&config) == XIAOTAI_ERR_INVALID_STATE);
     CHECK(strcmp(s_trace, "configure board ") == 0 && !xiaotai_module_present("engine"));
+    xiaotai_reset();
+
+    /* A missing pointer is not optional by default. Opting in cannot
+     * excuse a missing camera or the absence of a fallback key. */
+    s_board_needs = xiaotai_board_declared_needs & ~XIAOTAI_NEED_TOUCH;
+    CHECK(xiaotai_start(&config) == XIAOTAI_ERR_INVALID_STATE);
+    xiaotai_reset();
+    xiaotai_config_t fallback = config;
+    fallback.key_apps = xiaotai_selected_applications;
+    s_board_needs &= ~XIAOTAI_NEED_CAMERA;
+    CHECK(xiaotai_start(&fallback) == XIAOTAI_ERR_INVALID_STATE);
+    xiaotai_reset();
+    s_board_needs = xiaotai_board_declared_needs & ~(XIAOTAI_NEED_TOUCH | XIAOTAI_NEED_KEY);
+    CHECK(xiaotai_start(&fallback) == XIAOTAI_ERR_INVALID_STATE);
     xiaotai_reset();
 
     /* The services handoff fails after successful glue and board startup. */

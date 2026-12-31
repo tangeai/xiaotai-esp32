@@ -66,6 +66,8 @@ typedef struct {
      * board has brought its parts up and no owner can use them. When set,
      * leave the original startup error visible and never restart unaided. */
     xiaotai_err_t (*startup_error_guide)(xiaotai_err_t error);
+    /* Optional NULL-terminated selection for boards sold without the pointer. */
+    const xiaotai_application_t *const *key_apps;
 } xiaotai_config_t;
 
 /* Starts the product, in this order:

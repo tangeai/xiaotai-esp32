@@ -4,6 +4,7 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #if PRODUCT_TEST_COPROCESSOR
@@ -59,6 +60,7 @@ typedef struct {
 /* Only what the host-side drivers probe or use. The real board factory still
  * supplies every descriptor, creates the parts and checks its own wiring. */
 static const wiring_t boards[] = {
+    {"lcdwiki/es3x28p", 0, {0x18, 0x38}, seed_es8311},
     {"lckfb/szpi-esp32s3", 0, {0x19, 0x38}, NULL},
     {"m5stack/core-s3", 0, {0x58, 0x34, 0x38}, NULL},
     {"xmini/c3-v3", 0, {0x18, 0x3c}, seed_es8311},
@@ -78,6 +80,8 @@ void product_board_prepare(void)
         const wiring_t *wiring = &boards[i];
         if (strcmp(wiring->board, XIAOTAI_PRODUCT_BOARD)) continue;
         for (size_t dev = 0; dev < sizeof(wiring->devices) && wiring->devices[dev]; ++dev) {
+            if (!strcmp(wiring->board, "lcdwiki/es3x28p") && wiring->devices[dev] == 0x38 &&
+                getenv("XIAOTAI_TEST_ES3N28P")) continue;
             assert(xiaotai_bus_host_i2c_attach(wiring->port, wiring->devices[dev]) == XIAOTAI_OK);
         }
         if (wiring->prepare) wiring->prepare();

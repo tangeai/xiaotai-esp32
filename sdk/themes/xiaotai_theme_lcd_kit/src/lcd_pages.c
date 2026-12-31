@@ -450,7 +450,8 @@ static void apply_row(lcd_pages_t *p, row_t *row, const xiaotai_view_item_t *ite
     const bool detail = text_some(item->detail);
     const bool list = p->kind == XIAOTAI_VIEW_LIST || item->intent;
     const bool enabled = item->intent && !(item->state & INERT);
-    const bool selected = (item->state & XIAOTAI_STATE_CHECKED) || (focused && grid && enabled);
+    const bool selected = (item->state & XIAOTAI_STATE_CHECKED) ||
+        (focused && enabled && (grid || !xiaotai_ui_host_display(s->host)->touch));
     row->selectable = item->intent != NULL;
     lcd_visible(c->obj, true);
     lcd_place(c->obj, area);

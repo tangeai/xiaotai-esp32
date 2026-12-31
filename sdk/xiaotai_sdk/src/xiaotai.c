@@ -6,6 +6,7 @@
 #include <stdatomic.h>
 #include "xiaotai/framework_config.h"
 #include "xiaotai/hal.h"
+#include "xiaotai/needs.h"
 #include "xiaotai/port/log.h"
 #include "xiaotai/port/mem.h"
 #include "xiaotai/port/os.h"
@@ -53,17 +54,24 @@ static xiaotai_err_t bring_up(const xiaotai_config_t *config, bool *board_ready)
     XIAOTAI_LOGI(TAG, "board=%s revision=%s", identity.model ? identity.model : "",
                  identity.revision ? identity.revision : "");
     const uint32_t needs = xiaotai_hal_needs();
-    if (needs != xiaotai_board_declared_needs) {
+    const bool key_fallback = config->key_apps && (needs & XIAOTAI_NEED_KEY) && !(needs & XIAOTAI_NEED_TOUCH) &&
+        (needs | XIAOTAI_NEED_TOUCH) == xiaotai_board_declared_needs;
+    if (needs != xiaotai_board_declared_needs && !key_fallback) {
         XIAOTAI_LOGE(TAG, "board parts give needs 0x%lx, its manifest declares 0x%lx", (unsigned long)needs,
                      (unsigned long)xiaotai_board_declared_needs);
         return XIAOTAI_ERR_INVALID_STATE;
     }
     *board_ready = true;
+    size_t count = xiaotai_selected_application_count;
+    if (key_fallback) {
+        count = 0;
+        while (config->key_apps[count]) ++count;
+    }
     const xiaotai_framework_config_t framework = {
         .modules = xiaotai_selected_modules,
         .module_count = xiaotai_selected_module_count,
-        .applications = xiaotai_selected_applications,
-        .application_count = xiaotai_selected_application_count,
+        .applications = key_fallback ? config->key_apps : xiaotai_selected_applications,
+        .application_count = count,
         .home = config->home,
         .priorities = config->priorities,
         .preemptions = config->preemptions,

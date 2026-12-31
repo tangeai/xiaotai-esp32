@@ -348,6 +348,16 @@ static void current_volume_ceiling(void)
            XIAOTAI_OK);
 }
 
+static uint32_t expected_board_needs(void)
+{
+    uint32_t expected = XIAOTAI_BOARD_DECLARED_NEEDS;
+    if (!strcmp(XIAOTAI_PRODUCT_BOARD, "lcdwiki/es3x28p") && getenv("XIAOTAI_TEST_ES3N28P")) {
+        expected &= ~XIAOTAI_NEED_TOUCH;
+        assert(xiaotai_product_config.key_apps && (expected & XIAOTAI_NEED_KEY));
+    }
+    return expected;
+}
+
 static void start_selected(void)
 {
     const xiaotai_err_t result = xiaotai_start(&xiaotai_product_config);
@@ -459,7 +469,7 @@ static int start_owner_fault(xiaotai_err_t error, bool panel_fault)
     uint32_t after = 0;
     xiaotai_net_host_record_t record;
     assert(s_owner_signal_faults == 1);
-    assert(xiaotai_hal_needs() == XIAOTAI_BOARD_DECLARED_NEEDS);
+    assert(xiaotai_hal_needs() == expected_board_needs());
     assert(!started_events(&after) && xiaotai_net_host_records(&record, 1) == 0);
     assert_no_transport_start();
     assert(xiaotai_run(unexpected_owner_job, NULL) == XIAOTAI_ERR_INVALID_STATE);
@@ -542,7 +552,7 @@ static void start_product(void)
     product_check_owner();
     started += started_events(&after);
     assert(started == 1U);
-    assert(xiaotai_hal_needs() == XIAOTAI_BOARD_DECLARED_NEEDS);
+    assert(xiaotai_hal_needs() == expected_board_needs());
     /* The volume ceiling board.json declares is the one the output reports. */
     const xiaotai_audio_output_t *output = xiaotai_hal_audio_output(0);
     assert(!output || (output->info.volume_max_percent && output->info.volume_max_percent < 100U

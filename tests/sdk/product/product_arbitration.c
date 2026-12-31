@@ -60,6 +60,7 @@ static const policy_t *product_policy(void)
         const policy_t *policy;
     } policies[] = {
         {"xiaotai-szpi-s3", &lcd_five},
+        {"xiaotai-lcdwiki-es3x28p", &lcd_five},
         {"xiaotai-cores3-lite", &lcd_five},
         {"xiaotai-jc1060f570c", &lcd_five},
         {"xiaotai-mosaico", &lcd_recognition},

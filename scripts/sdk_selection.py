@@ -1238,11 +1238,23 @@ def generate(apps, modules, product=None, board=None):
     if guide:
         out.append(f"xiaotai_err_t {guide}(xiaotai_err_t error);\n")
     local_guide = f"    .startup_error_guide = {guide},\n" if guide else ""
+    optional_touch = ""
+    if (board or {}).get("optional_touch") is True:
+        if (not {"key", "touch"} <= set(board_needs(board)) or
+                set(product.get("needs_any", [])) != {"key", "touch"} or "touch" in product.get("needs_all", [])):
+            raise SelectionError("optional_touch needs a display pointer and a key fallback")
+        key_apps = [app for app in apps if "touch" not in app.needs]
+        if (product.get("home") not in [app.name for app in key_apps] or
+                any("touch" in unit.needs for unit in modules)):
+            raise SelectionError("optional_touch must retain the home application and every module")
+        refs = ", ".join(f"&app_{app.name}" for app in key_apps)
+        out.append(f"static const xiaotai_application_t *const key_apps[] = {{{refs}, NULL}};\n")
+        optional_touch = "    .key_apps = key_apps,\n"
     out.append("const xiaotai_config_t xiaotai_product_config = {\n"
                f"    .home = {home}, .priorities = {'product_priorities' if priorities else 'NULL'},\n"
                f"    .preemptions = {'product_preemptions' if preemptions else 'NULL'},\n"
                f"    .start_failure_restart_ms = {'XIAOTAI_START_HALT' if restart == START_HALT else restart},\n"
-               f"{local_storage}{terminal_slot}{local_guide}}};\n")
+               f"{local_storage}{terminal_slot}{local_guide}{optional_touch}}};\n")
     if "parts" not in (board or {}):
         raise SelectionError(f"board of product {product['name']}: its manifest has no \"parts\", so the needs "
                              "it declares (xiaotai_board_declared_needs) are unknown")

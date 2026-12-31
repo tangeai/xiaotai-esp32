@@ -861,6 +861,14 @@ void product_screens_run(const char *scenario, bool provisioned)
         current_page(home, sizeof(home));
     }
     shoot("home");
+    if (getenv("XIAOTAI_TEST_ES3N28P")) {
+        post("ui.next", 0, NULL);
+        shoot("keys-next");
+        post("ui.confirm", 0, NULL);
+        shoot("keys-confirm");
+        post("ui.back", 0, NULL);
+        shoot("keys-back");
+    }
     (void)seen(home);
     /* Sessions first: pages explored later (recognition, rooms) may hold the
      * foreground and refuse a new session. */
@@ -872,5 +880,5 @@ void product_screens_run(const char *scenario, bool provisioned)
     scene_settings(home);
     home_pages(home);
     scene_alarm();
-    scene_door();
+    if (!getenv("XIAOTAI_TEST_ES3N28P")) scene_door();
 }

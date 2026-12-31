@@ -604,7 +604,14 @@ void lcd_home_update(lcd_state_t *s, lcd_layer_t *out, const xiaotai_ui_layer_t 
     if (replace || (layer->changed & (XIAOTAI_CHANGED_IDENTITY | XIAOTAI_CHANGED_TITLE | XIAOTAI_CHANGED_ACTIONS |
                                       XIAOTAI_CHANGED_INDICATORS | XIAOTAI_CHANGED_FLAGS)))
         home_controls(s, out, view);
-    if (layer->changed & (XIAOTAI_CHANGED_IDENTITY | XIAOTAI_CHANGED_ACTIONS | XIAOTAI_CHANGED_TEXT)) {
+    /* A one-key home cycles entries without opening a menu. Show what
+     * confirmation will open, but never displace a live caption. */
+    const bool key_home = view->kind == XIAOTAI_VIEW_HOME && view->item_count &&
+        layer->focus_kind == XIAOTAI_UI_FOCUS_ITEM && layer->focus < view->item_count &&
+        !xiaotai_ui_host_display(s->host)->touch;
+    if (layer->changed & (XIAOTAI_CHANGED_IDENTITY | XIAOTAI_CHANGED_ACTIONS | XIAOTAI_CHANGED_TEXT |
+                          (key_home ? XIAOTAI_CHANGED_FOCUS | XIAOTAI_CHANGED_ITEMS : 0))) {
+        const char *text = key_home && !(view->text && view->text[0]) ? view->items[layer->focus].label : view->text;
         const lcd_box_t box = caption_box(s, view);
         out->caption_at = box;
         lv_obj_set_width(out->body, box.width);
@@ -623,16 +630,16 @@ void lcd_home_update(lcd_state_t *s, lcd_layer_t *out, const xiaotai_ui_layer_t 
                                           XIAOTAI_THEME_LCD_CAPTION_BOTTOM, view->duration_ms);
         } else {
             out->caption = (xiaotai_theme_lcd_caption_t){0};
-            lcd_prose(s, out->body, view->text, box.width);
+            lcd_prose(s, out->body, text, box.width);
             lv_obj_align(out->body, LV_ALIGN_BOTTOM_MID, 0, 0);
         }
         const char *words = lv_label_get_text(out->body);
         out->view_words = words && words[0];
         /* A hint gives way to her words (a hint too long to keep does not); what is said does not. */
-        const size_t hint_bytes = view->speaker == XIAOTAI_SPEAKER_NONE && view->text ? strlen(view->text) : 0U;
+        const size_t hint_bytes = view->speaker == XIAOTAI_SPEAKER_NONE && text ? strlen(text) : 0U;
         out->view_said = out->view_words && (view->speaker != XIAOTAI_SPEAKER_NONE || hint_bytes >= sizeof(out->view_hint));
         if (out->view_said || !out->view_words) out->view_hint[0] = 0;
-        else memcpy(out->view_hint, view->text, hint_bytes + 1U);
+        else memcpy(out->view_hint, text, hint_bytes + 1U);
         /* The view's words, or none, take the place of hers. */
         out->own_words = out->own_hint = NULL;
         if (out->hint) lcd_text(out->hint, "");
